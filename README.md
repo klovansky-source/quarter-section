@@ -5,3 +5,9 @@ Alberta land lookup on your phone. Drop a pin, use GPS, or type a legal land des
 For planning only. It is not a land survey or a line locate.
 
 The whole app is `index.html`. It is served with GitHub Pages.
+
+## Camera
+
+`camera.html` is a GPS field camera. Each photo gets the bearing (true or magnetic), coordinates, GPS accuracy, elevation (HAE), your logo, a label, the job number and the time burned on, plus GPS EXIF tags. Photos stay on the phone (IndexedDB). Selected photos can be opened on the Quarter Section map, saved as a KMZ (photos inside, view direction as a turned arrow and LookAt), or saved as JPGs.
+
+`wmm.js` works out magnetic declination with the World Magnetic Model 2025 (adapted from magvar, MIT). `sw.js` keeps the app's pages on the phone so the camera opens with no signal.
