@@ -191,8 +191,8 @@ const OV=[
   ['wells','Wells (zoom in)',new Exp(AER,'3,9',{opacity:.9,minZoom:11})],
   ['pipe','Pipelines (zoom in)',new Exp(AER,'10',{opacity:.9,minZoom:11})],
   ['fac','Oil and gas facilities (zoom in)',new Exp(AER,'11',{opacity:.9,minZoom:11})],
-  ['qtr','Quarter sections (zoom in)',new EVec(ATS+'/3','t18880Section,t18880QuarterSection','1=1',{color:'#111',weight:1.2,fill:false},{minZoom:12,labelZoom:14,labels:a=>QN[a.t18880QuarterSection]?QN[a.t18880QuarterSection]+' '+a.t18880Section:''})],
-  ['ra','Road allowances, original survey (zoom in)',new EVec(ATS+'/6','t18880RoadAllowance',"t18880RoadAllowance LIKE 'R%'",{color:'#6d4c41',weight:.6,fillColor:'#a1887f',fillOpacity:.5},{minZoom:13})]
+  ['qtr','Quarter sections (zoom in)',new EVec(ATS+'/3','t18803Section,t18803QuarterSectionText','1=1',{color:'#111',weight:1.2,fill:false},{minZoom:12,labelZoom:14,labels:a=>a.t18803QuarterSectionText?a.t18803QuarterSectionText+' '+a.t18803Section:''})],
+  ['ra','Road allowances, original survey (zoom in)',new EVec(ATS+'/6','t18880RoadAllowance',"t18880RoadAllowance LIKE 'R%'",{color:'#795548',weight:2,opacity:.8,fillColor:'#a1887f',fillOpacity:.6},{minZoom:13})]
 ];
 const LKEY='qs.layers';
 const ovs={};OV.forEach(([k,label,l])=>ovs[label]=l);
@@ -254,7 +254,7 @@ function showQuarter(a){
   if(!a||!QC[a.QTR])return;
   const label=`${a.QTR} ${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`;
   const draw=ll=>{if(seq!==qseq)return;qbox=L.polygon(ll,{color:'#ff8f00',weight:3,fillColor:'#ffd54f',fillOpacity:.22,interactive:false}).addTo(map);qbox.bindTooltip(label,{permanent:true,direction:'center',className:'lbl qlbl'})};
-  const u=ATS+'/3/query?'+new URLSearchParams({where:`t18880Meridian=${a.MER} AND t18880Range=${a.RGE} AND t18880Township=${a.TWP} AND t18880Section=${a.SEC} AND t18880QuarterSection=${QC[a.QTR]}`,outFields:'OBJECTID',returnGeometry:true,outSR:4326,f:'json'});
+  const u=ATS+'/3/query?'+new URLSearchParams({where:`t18803Meridian=${a.MER} AND t18803Range=${a.RGE} AND t18803Township=${a.TWP} AND t18803Section=${a.SEC} AND t18803QuarterSectionText='${a.QTR}'`,outFields:'OBJECTID',returnGeometry:true,outSR:4326,f:'json'});
   getJSON(u).then(j=>{const f=j&&j.features&&j.features[0];if(!f||!f.geometry||!f.geometry.rings)throw new Error('none');draw(rings(f.geometry))})
    .catch(()=>q(L_LSD,{where:`MER=${a.MER} AND RGE=${a.RGE} AND TWP=${a.TWP} AND SEC=${a.SEC} AND QTR='${a.QTR}'`,returnExtentOnly:true,outSR:4326}).then(j=>{const x=j.extent;if(x&&x.xmin!=null&&!isNaN(x.xmin))draw([[x.ymin,x.xmin],[x.ymin,x.xmax],[x.ymax,x.xmax],[x.ymax,x.xmin]])}).catch(()=>{}))
 }
@@ -302,6 +302,35 @@ $('f').onsubmit=async e=>{
     lookup((x.ymin+x.ymax)/2,(x.xmin+x.xmax)/2);
   }catch(err){status('The Alberta map service did not answer ('+err.message+'). Try again in a minute.')}
 };
+
+// nearest hospitals (OpenStreetMap via Overpass)
+const gdir=(o,d)=>'https://www.google.com/maps/dir/?api=1'+(o?'&origin='+o[0].toFixed(6)+','+o[1].toFixed(6):'')+'&destination='+d[0].toFixed(6)+','+d[1].toFixed(6);
+function hav(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+async function hospitals(lat,lng){
+  const qy=`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(qy));if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  return (j.elements||[]).map(e=>{const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
+    return {name:t.name||'Hospital',lat:la,lng:lo,er:t.emergency||'',km:la?hav(lat,lng,la,lo):1e9}})
+   .filter(h=>h.lat&&h.er!=='no').sort((a,b)=>a.km-b.km);
+}
+function fillHosp(lat,lng){const el=$('hosp');if(!el)return;
+  hospitals(lat,lng).then(hs=>{if(!last||last.lat!==lat||last.lng!==lng)return;
+    const er=hs.filter(h=>h.er==='yes'),pick=[...er.slice(0,2),...hs.filter(h=>h.er!=='yes').slice(0,1)].sort((a,b)=>a.km-b.km).slice(0,3);
+    last.hosp=pick[0]||null;last.hospER=er[0]||null;
+    el.innerHTML=pick.length?'<ul>'+pick.map(h=>`<li><b>${esc(h.name)}</b>, ${h.km.toFixed(1)} km straight line. ${h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'} <a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route from this spot</a></li>`).join('')+'</ul>':'None found within 200 km.';
+    el.insertAdjacentHTML('beforeend','<span class="src">OpenStreetMap contributors, read '+esc(today().replace(/\.$/,''))+'. Not an official Alberta Health Services list. Confirm the emergency department is open before you plan around it. In an emergency, call 911.</span>');
+  }).catch(e=>{el.innerHTML='<span class="err">The hospital lookup did not answer ('+esc(e.message)+'). Try again in a minute.</span>'})}
+async function share(){if(!last)return;const x=last,p=[x.lat,x.lng];
+  const t=[`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,x.mun?'County or MD: '+x.mun:'',
+    'Map: https://www.google.com/maps/search/?api=1&query='+x.lat.toFixed(6)+','+x.lng.toFixed(6),
+    'Directions to site: '+gdir(null,p),
+    x.hospER?`Nearest hospital with emergency listed: ${x.hospER.name}, ${x.hospER.km.toFixed(1)} km straight line`:'',
+    x.hospER?'Route site to hospital: '+gdir(p,[x.hospER.lat,x.hospER.lng]):'',
+    x.hospER?'Confirm the emergency department is open. In an emergency call 911.':'',
+    'From Quarter Section, '+x.at].filter(Boolean).join('\n');
+  try{if(navigator.share){await navigator.share({title:'Site directions: '+(x.qtr||x.lld),text:t});return}}catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(t);$('share').textContent='Copied'}catch(e){$('share').textContent='Copy blocked'}}
 
 // the report
 let last=null;
@@ -355,8 +384,10 @@ async function lookup(lat,lng,acc){
   rep.innerHTML=
    `<div class="lld">${esc(qtr||lld)}</div>
     <div class="coords">${qtr?esc(lld)+' · ':''}${lat.toFixed(5)}, ${lng.toFixed(5)}${acc?' · GPS ±'+Math.round(acc)+' m':''}</div>
-    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}">Directions</a></div>
-    <div class="sec">Free report</div>`+
+    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="${gdir(null,[lat,lng])}">Directions here</a><button id="share" type="button">Share site directions</button></div>
+    <div class="sec">Emergency</div>`+
+   line('Nearest hospitals','<span id="hosp">Looking up…</span>','')+
+   `<div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
    line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),S.ind)+
@@ -369,7 +400,7 @@ async function lookup(lat,lng,acc){
    line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
     <div class="sec">Saved spots</div><ul id="saved"></ul>`;
-  $('copy').onclick=copy;$('save').onclick=save;showSaved();
+  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;showSaved();fillHosp(lat,lng);
 }
 
 function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.lng.toFixed(5),
@@ -377,7 +408,8 @@ function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.l
   'On reserve or settlement: '+((x.onRes.length||x.met.length)?[...x.onRes,...x.met].join('; '):'no'),
   'Reserves within 100 km: '+(x.res.length?x.res.map(r=>`${r.name} ${r.km.toFixed(1)} km ${r.dir}`).join('; '):'none'),
   'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
-  'Source: Government of Alberta map services, read '+x.at].join('\n')}
+  x.hospER?'Nearest hospital with emergency listed: '+x.hospER.name+', '+x.hospER.km.toFixed(1)+' km straight line (OpenStreetMap; confirm before use)':'',
+  'Source: Government of Alberta map services, read '+x.at].filter(Boolean).join('\n')}
 async function copy(){try{await navigator.clipboard.writeText(text(last));$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy blocked'}}
 const KEY='ablookup.saved';
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
