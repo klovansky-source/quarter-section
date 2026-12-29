@@ -12,16 +12,16 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mut:light-dark(#5b5b5b,#a9a9a9);--line:light-dark(#d9d9d9,#2c2c2c);--red:#e4002b;--panel:light-dark(#f3f3f3,#181818)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:4px solid var(--ink)}
 h1{font-size:22px;line-height:1.05;margin:0;font-stretch:112%;font-weight:800;flex:1}
 h1 span{color:var(--red)}
 .tag{font-size:12px;border:1px solid var(--ink);padding:1px 6px;border-radius:3px;white-space:nowrap}
-main{display:grid;grid-template-columns:minmax(0,1fr);height:calc(100% - 52px)}
+main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0}
 #mapwrap{position:relative;height:52vh;min-height:300px}
 #map{position:absolute;inset:0}
 #report{overflow:auto;padding:16px 16px 40px}
-@media(min-width:900px){main{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}#mapwrap{height:auto}#report{border-left:1px solid var(--line)}}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}#mapwrap{height:auto}#report{border-left:1px solid var(--line)}}
 form{display:flex;gap:8px;position:absolute;top:10px;left:10px;right:10px;z-index:500}
 input{flex:1;font:16px Archivo,sans-serif;padding:10px 12px;border:2px solid #111;border-radius:6px;background:#fff;color:#111}
 button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
@@ -351,7 +351,7 @@ const gdir=(o,d)=>'https://www.google.com/maps/dir/?api=1'+(o?'&origin='+o[0].to
 function hav(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 async function overpass(qy,ms=20000){
   let err=null;
-  for(const host of ['https://overpass.kumi.systems','https://overpass-api.de','https://maps.mail.ru/osm/tools/overpass']){
+  for(const host of ['https://overpass.kumi.systems','https://overpass-api.de','https://overpass.private.coffee','https://maps.mail.ru/osm/tools/overpass']){
     try{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
       const r=await fetch(host+'/api/interpreter?data='+encodeURIComponent(qy),{signal:c.signal});clearTimeout(t);
       if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){err=e}}
@@ -364,8 +364,17 @@ function medOf(e){const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon
 function parseMed(j,lat,lng){const seen=new Set();
   return (j.elements||[]).map(e=>{const h=medOf(e);h.km=h.lat?hav(lat,lng,h.lat,h.lng):1e9;return h})
    .filter(h=>h.lat&&h.er!=='no'&&!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind)).sort((a,b)=>a.km-b.km)}
-const hospQ=(lat,lng)=>overpass(`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`).then(j=>parseMed(j,lat,lng));
-const clinQ=(lat,lng)=>overpass(`[out:json][timeout:25];(nwr["amenity"="clinic"](around:60000,${lat},${lng});nwr["amenity"="doctors"](around:60000,${lat},${lng}););out center tags 60;`).then(j=>parseMed(j,lat,lng));
+// nearest from the Alberta list kept on the phone, else ask OpenStreetMap, else fetch the whole list
+function medNear(d,lat,lng,hosp,maxKm){const seen=new Set();
+  return d.filter(h=>h.hosp===hosp).map(h=>({...h,km:hav(lat,lng,h.lat,h.lng)})).filter(h=>h.km<=maxKm).sort((a,b)=>a.km-b.km)
+   .filter(h=>!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind))}
+function medQ(lat,lng,hosp,maxKm,qy){
+  if(medAll)return Promise.resolve(medNear(medAll,lat,lng,hosp,maxKm));
+  return overpass(qy).then(j=>parseMed(j,lat,lng).filter(h=>h.hosp===hosp)).catch(e=>medData().then(d=>medNear(d,lat,lng,hosp,maxKm),()=>{throw e}))}
+const hospQ=(lat,lng)=>medQ(lat,lng,true,200,`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`);
+const clinQ=(lat,lng)=>medQ(lat,lng,false,60,`[out:json][timeout:25];(nwr["amenity"="clinic"](around:60000,${lat},${lng});nwr["amenity"="doctors"](around:60000,${lat},${lng}););out center tags 60;`);
+// keep the Alberta list on the phone so the emergency screen works even when the lookup service is busy
+setTimeout(()=>{if(!medAll)medData().catch(()=>{})},6000);
 // OSRM route service: one call at a time, as its fair-use rules ask
 let osrmQ=Promise.resolve();
 function osrm(path){const p=osrmQ.then(async()=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
