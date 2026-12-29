@@ -210,7 +210,7 @@ const EVec=L.Layer.extend({
         this._g.addLayer(p)}}).catch(()=>{})}
 });
 // hospitals and clinics map layer (OpenStreetMap, cached on the phone for a week)
-const MKEY='qs.med.v1';let medAll=null,medP=null;
+const MKEY='qs.med.v2';let medAll=null,medP=null;
 function medData(){if(medAll)return Promise.resolve(medAll);
   try{const c=JSON.parse(localStorage.getItem(MKEY)||'null');if(c&&Date.now()-c.t<7*864e5&&c.d&&c.d.length){medAll=c.d;return Promise.resolve(medAll)}}catch(e){}
   return medP=medP||overpass('[out:json][timeout:90];nwr["amenity"~"^(hospital|clinic|doctors)$"](48.99,-120.1,60.01,-109.9);out center tags;',60000).then(j=>{
@@ -371,17 +371,20 @@ async function overpass(qy,ms=20000){
 function medOf(e){const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
   const hosp=t.amenity==='hospital'||t.healthcare==='hospital';
   const addr=[[t['addr:housenumber'],t['addr:street']].filter(Boolean).join(' '),t['addr:city']].filter(Boolean).join(', ');
-  return {name:t.name||(hosp?'Hospital':'Medical clinic'),lat:la,lng:lo,hosp,er:t.emergency||'',kind:hosp?'hospital':(t.amenity==='doctors'?'doctor\'s office':'clinic'),addr,phone:t.phone||t['contact:phone']||''}}
+  return {name:t.name||(hosp?'Hospital':'Medical clinic'),lat:la,lng:lo,hosp,er:t.emergency||'',kind:hosp?'hospital':(t.amenity==='doctors'?'doctor\'s office':'clinic'),addr,phone:t.phone||t['contact:phone']||'',spec:t['healthcare:speciality']||''}}
 function parseMed(j,lat,lng){const seen=new Set();
   return (j.elements||[]).map(e=>{const h=medOf(e);h.km=h.lat?hav(lat,lng,h.lat,h.lng):1e9;return h})
    .filter(h=>h.lat&&h.er!=='no'&&!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind)).sort((a,b)=>a.km-b.km)}
 // nearest from the Alberta list kept on the phone, else ask OpenStreetMap, else fetch the whole list
+// clinics that won't help in an emergency (eye, dental, cosmetic and the like)
+const NOTER=/lasik|laser|dental|dentist|denture|orthodon|eye|optom|optic|vision|chiropract|physio|massage|cosmetic|aesthetic|botox|skin|hearing|audiolog|veterin|animal|spa\b|fertility|plastic surg|psycholog|counsel|naturopath|acupunct|foot|podiat|sleep|weight|hair|tattoo|blood donor|lab\b|laborator|x-ray|imaging|ultrasound|vein/i;
+const okMed=h=>h.hosp||!(NOTER.test(h.name)||NOTER.test(h.spec||''));
 function medNear(d,lat,lng,hosp,maxKm){const seen=new Set();
-  return d.filter(h=>h.hosp===hosp).map(h=>({...h,km:hav(lat,lng,h.lat,h.lng)})).filter(h=>h.km<=maxKm).sort((a,b)=>a.km-b.km)
+  return d.filter(h=>h.hosp===hosp&&okMed(h)).map(h=>({...h,km:hav(lat,lng,h.lat,h.lng)})).filter(h=>h.km<=maxKm).sort((a,b)=>a.km-b.km)
    .filter(h=>!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind))}
 function medQ(lat,lng,hosp,maxKm,qy){
   if(medAll)return Promise.resolve(medNear(medAll,lat,lng,hosp,maxKm));
-  return overpass(qy).then(j=>parseMed(j,lat,lng).filter(h=>h.hosp===hosp)).catch(e=>medData().then(d=>medNear(d,lat,lng,hosp,maxKm),()=>{throw e}))}
+  return overpass(qy).then(j=>parseMed(j,lat,lng).filter(h=>h.hosp===hosp&&okMed(h))).catch(e=>medData().then(d=>medNear(d,lat,lng,hosp,maxKm),()=>{throw e}))}
 const hospQ=(lat,lng)=>medQ(lat,lng,true,200,`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`);
 const clinQ=(lat,lng)=>medQ(lat,lng,false,60,`[out:json][timeout:25];(nwr["amenity"="clinic"](around:60000,${lat},${lng});nwr["amenity"="doctors"](around:60000,${lat},${lng}););out center tags 60;`);
 // keep the Alberta list on the phone so the emergency screen works even when the lookup service is busy
@@ -505,7 +508,7 @@ function emGps(){if(!navigator.geolocation){emFinding=false;renderEm('This brows
     e=>{emFinding=false;renderEm('Location not available: '+e.message+'. Allow location for this page in your phone settings, or close this and type the land description.')},{enableHighAccuracy:true,timeout:15000})}
 function renderEm(msg){const el=$('emin');if(!el||!$('em').classList.contains('on'))return;
   const call='<a class="call" href="tel:911">Call 911</a>';
-  if(!last||emFinding&&!msg){el.innerHTML=call+`<div class="empty"><strong>${emFinding?'Finding your location…':esc(msg||'No location yet.')}</strong>${emFinding?'':'Tap Use my location, or close this and tap the map or type the land description.'}</div><div class="acts"><button class="pri" id="emgps" type="button">Use my location</button></div>`;bindEm();return}
+  if(!last||emFinding&&!msg){el.innerHTML=call+`<div class="empty"><strong>${emFinding?'Finding your location…':esc(msg||'No location yet.')}</strong>${emFinding?'':'Tap Use my location, or close this and tap the map or type the land description.'}</div>${emFinding?'':'<div class="acts"><button class="pri" id="emgps" type="button">Use my location</button></div>'}`;bindEm();return}
   const x=last,D=x.dirs,h=(D&&D.h)||x.hospER;
   const hospH=h?`<p><b>${esc(h.name)}</b><br>${h.km.toFixed(1)} km straight line${D&&D.outR?' · '+dtxt(D.outR):''}<br>${h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'}${h.addr?'<br>'+esc(h.addr):''}${h.phone?'<br>Phone <a href="tel:'+esc(h.phone.replace(/[^\d+]/g,''))+'">'+esc(h.phone)+'</a>':''}</p><div class="acts"><a class="btn" target="_blank" rel="noopener" href="${gdir([x.lat,x.lng],[h.lat,h.lng])}">Drive to the hospital</a></div>`
     :x.hospErr?'<p class="err">The hospital lookup did not answer. Try again in a minute.</p>':x.hospDone?'<p>No hospital found within 200 km.</p>':'<p>Looking up…</p>';
