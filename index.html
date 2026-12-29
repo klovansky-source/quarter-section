@@ -124,6 +124,10 @@ const FCOL={ES:'#00838f',PP:'#ef6c00',NB:'#283593'};
 const L_PARK='/titan/rest/services/boundary/parks_protected_areas_alberta/MapServer/0';
 const PTYPE={NP:'National park',PP:'Provincial park',WPP:'Wildland provincial park',PRA:'Provincial recreation area',WP:'Wilderness park',WA:'Wilderness area',ER:'Ecological reserve',NA:'Natural area',HR:'Heritage rangeland'};
 const pcol=t=>t==='NP'?'#1b5e20':(t==='PP'||t==='WPP')?'#43a047':t==='PRA'?'#9ccc65':'#00897b';
+const L_HRV='/titan/rest/services/culture/public_listing_of_historic_resources_v2/MapServer/0';
+const L_MIL='/titan/rest/services/recaccess/recaccess_military/MapServer/';
+const HCAT={a:'archaeological',c:'cultural',gl:'geological',h:'historic period',n:'natural',p:'palaeontological'};
+const HRVTXT={1:'contains a World Heritage site or a Provincial Historic Resource',3:'contains a significant historic resource that will likely require avoidance',4:'contains a historic resource that may require avoidance',5:'high potential to contain a historic resource'};
 const MUNS=[[3,'MD_NAME','County or municipal district'],[1,'SPMUN_NAME','Specialized municipality'],[2,'ID_NAME','Improvement district'],[0,'SPAREA_NAME','Special area']];
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -242,6 +246,8 @@ const OV=[
   ['treaty','Treaty areas '+['4','6','7','8','10'].map(n=>sw(TCOL[n])+n).join(' '),new Vec(L_IND+'2','TREATY_NAME',f=>({color:tcol(f.properties.TREATY_NAME),weight:1.5,fillColor:tcol(f.properties.TREATY_NAME),fillOpacity:.18}),{labels:p=>p.TREATY_NAME})],
   ['mun','Counties and municipal districts',L.layerGroup(MUNS.map(([id,f])=>new Vec(L_MUN+id,f,()=>({color:'#37474f',weight:2,fill:true,fillOpacity:0,opacity:.85}),{labels:p=>map.getZoom()>=7?p[f]:''})))],
   ['park','Parks: '+sw('#1b5e20')+'national '+sw('#43a047')+'provincial '+sw('#9ccc65')+'rec area '+sw('#00897b')+'other protected',new Vec(L_PARK,'NAME,TYPE',f=>({color:pcol(f.properties.TYPE),weight:1.5,fillColor:pcol(f.properties.TYPE),fillOpacity:.3}),{labels:p=>map.getZoom()>=9||(p.TYPE==='NP'&&map.getZoom()>=6)?p.NAME:''})],
+  ['hrv','Historic resources listing (zoom in)',new Exp(GEO+L_HRV.replace('/0',''),'0',{opacity:.55,minZoom:10})],
+  ['mil','Military bases and air weapons range',L.layerGroup([new Vec(L_MIL+'1','*',()=>({color:'#4e342e',weight:2,dashArray:'6 4',fillColor:'#8d6e63',fillOpacity:.2}),{labels:p=>map.getZoom()>=7?(p.AWR_NAME||'Air Weapons Range'):''}),new Vec(L_MIL+'3','MB_NAME',()=>({color:'#4e342e',weight:2,fillColor:'#6d4c41',fillOpacity:.3}),{labels:p=>map.getZoom()>=9||(map.getZoom()>=7&&/C\.F\.B/.test(p.MB_NAME))?p.MB_NAME:''})])],
   ['wmu','Hunting units (WMU lines)',new Vec(L_WMU,'WMUNIT_CODE,WMUNIT_NAME',()=>({color:'#b71c1c',weight:1.4,fill:false,dashArray:'5 3'}),{labels:p=>map.getZoom()>=8?String(+p.WMUNIT_CODE):''})],
   ['fish','Fishing zones '+['ES','PP','NB'].map(k=>sw(FCOL[k])+k).join(' '),new Vec(L_FISH+'4','FISHUNIT_NAME',f=>({color:FCOL[String(f.properties.FISHUNIT_NAME).slice(0,2)]||'#00838f',weight:2,fill:false}),{labels:p=>p.FISHUNIT_NAME})],
   ['fishreg','Lake and river fishing rules (zoom in)',new Exp(GEO+L_FISH.slice(0,-1),'0,1',{opacity:.7,minZoom:9})],
@@ -452,7 +458,7 @@ function fillHosp(lat,lng){const el=$('hosp'),el2=$('med'),el3=$('hosp2');if(!el
   const one=(h,d)=>`<b>${esc(h.name)}</b>${h.hosp?'':' ('+esc(h.kind)+')'}<br>${h.km.toFixed(1)} km straight line · ${dtxt(d)}${h.hosp?'<br>'+(h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'):''}<br><a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route from this spot</a>`;
   const note='<span class="src">Places from OpenStreetMap contributors; road distance and time from the OSRM route service on OpenStreetMap roads. Read '+esc(today().replace(/\.$/,''))+'. Not an official Alberta Health Services list, and lease or winter roads may differ. Confirm hours and the emergency department before you plan around them. In an emergency, call 911.</span>';
   const fail=(e,x)=>{if(x)x.innerHTML='<span class="err">The lookup did not answer ('+esc(e.message||'no answer')+'). Try again in a minute.</span>'};
-  hospQ(lat,lng).then(async H=>{if(!same())return;const ER=H.filter(h=>h.er==='yes'),hosp=ER[0]||H[0]||null;
+  hospQ(lat,lng).then(async H=>{if(!same())return;const ER=H.filter(h=>h.er==='yes'),hosp=(ER[0]&&H[0]&&ER[0].km<=H[0].km+25)?ER[0]:(H[0]||null);
     const D=hosp?await mkDirs(lat,lng,hosp):null;if(!same())return;
     const dh=D&&D.outR?{km:D.outR.km,min:D.outR.min}:null;
     last.hospER=hosp?{...hosp,drive:dh}:null;last.dirs=hosp?D:null;last.hospDone=true;
@@ -474,10 +480,10 @@ function useDest(h){if(!last)return;const {lat,lng}=last,same=()=>last&&last.lat
 // text for sharing and the emergency response plan
 function dirsText(){const x=last,D=x.dirs,h=D&&D.h;
   const a=['EMERGENCY DIRECTIONS',`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})`,
-    x.mun?'County or MD: '+x.mun:null,D?nearRoad(D)||null:null,'Map: https://www.google.com/maps/search/?api=1&query='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'In an emergency, call 911.'];
+    x.mun?'County or MD: '+x.mun:null,D?nearRoad(D)||null:null,'Map: https://maps.google.com/?q='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'Directions to site (iPhone): https://maps.apple.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6)+'&dirflg=d','Directions to site (Google): https://maps.google.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'In an emergency, call 911.'];
   if(D){a.push('',`Nearest hospital: ${h.name}${h.er==='yes'?' (emergency department listed)':''}, ${h.km.toFixed(1)} km straight line${D.outR?', '+dtxt(D.outR):''}`,h.addr?'Address: '+h.addr:null,h.phone?'Phone: '+h.phone:null);
     if(D.inSteps)a.push('',`TO THE SITE FROM ${h.name.toUpperCase()} (${dtxt(D.inR)})`,...D.inSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),snapNote(D.inR.wp[1]));
-    if(D.outSteps)a.push('',`FROM THE SITE TO ${h.name.toUpperCase()} (${dtxt(D.outR)})`,snapNote(D.outR.wp[0]),...D.outSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),'Route on Google Maps: '+gdir([x.lat,x.lng],[h.lat,h.lng]))}
+    if(D.outSteps)a.push('',`FROM THE SITE TO ${h.name.toUpperCase()} (${dtxt(D.outR)})`,snapNote(D.outR.wp[0]),...D.outSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),'Route to hospital (iPhone): https://maps.apple.com/?saddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6)+'&daddr='+h.lat.toFixed(6)+','+h.lng.toFixed(6)+'&dirflg=d','Route to hospital (Google): '+gdir([x.lat,x.lng],[h.lat,h.lng]))}
   else if(x.hospER===null&&x.hospDone)a.push('','No hospital found within 200 km.');
   a.push('',`Hospital from OpenStreetMap; route from the OSRM route service on OpenStreetMap roads. Read ${D?D.at:x.at}. Not an official Alberta Health Services list. Drive and check this route before relying on it in an emergency response plan.`,'From Quarter Section');
   return a.filter(v=>v!==null).join('\n')}
@@ -558,11 +564,13 @@ async function lookup(lat,lng,acc){
     wmu:get(L_WMU,pt(lat,lng,{outFields:'WMUNIT_NAME,WMUNIT_CODE'})),
     fur:get(L_FUR,pt(lat,lng,{outFields:'RFMA_NAME,RFMA_CODE'})),
     fish:get(L_FISH+'4',pt(lat,lng,{outFields:'FISHUNIT_NAME'})),
-    park:get(L_PARK,pt(lat,lng,{outFields:'NAME,TYPE'}))
+    park:get(L_PARK,pt(lat,lng,{outFields:'NAME,TYPE'})),
+    hrv:get(L_HRV,pt(lat,lng,{outFields:'HRV,CATEGORY'})),
+    mil:Promise.all([get(L_MIL+'3',pt(lat,lng,{outFields:'MB_NAME'})).then(f=>f.map(x=>x.attributes.MB_NAME)),get(L_MIL+'1',pt(lat,lng,{outFields:'*'})).then(f=>f.map(x=>x.attributes.AWR_NAME||'Air Weapons Range'))]).then(a=>a.flat())
   };
   const r={};
   await Promise.all(Object.entries(tasks).map(([k,p])=>p.then(v=>r[k]=v,e=>r[k]={err:e.message})));
-  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas'),fish:await src(L_FISH+'4','Fish Management Zones'),park:await src(L_PARK,'Parks and Protected Areas of Alberta, including national parks')};
+  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas'),fish:await src(L_FISH+'4','Fish Management Zones'),park:await src(L_PARK,'Parks and Protected Areas of Alberta, including national parks'),hrv:await src(L_HRV,'Listing of Historic Resources'),mil:await src(L_MIL+'3','Department of National Defence military bases and air weapons range')};
   const bad=v=>v&&v.err;
   const failed=Object.values(r).filter(bad);
   if(failed.length===Object.keys(r).length){rep.innerHTML='<div class="empty"><strong>The Alberta map services did not answer.</strong>'+esc(failed[0].err)+'. If this page is open inside another app, open it in your phone browser instead.</div>';return}
@@ -589,11 +597,15 @@ async function lookup(lat,lng,acc){
   const fur=bad(r.fur)?null:r.fur[0];
   const fish=bad(r.fish)?null:r.fish[0];
   const park=bad(r.park)?null:r.park[0];
+  const hrvs=bad(r.hrv)?[]:r.hrv.map(f=>f.attributes).sort((a,b)=>a.HRV-b.HRV);const hrv=hrvs[0];
+  const hrvTxt=hrv?'<b>HRV '+hrv.HRV+(hrv.CATEGORY?' '+esc(hrv.CATEGORY):'')+'</b>: '+esc(HRVTXT[hrv.HRV]||'listed')+(hrv.CATEGORY?', '+esc(String(hrv.CATEGORY).split(/[ ,]+/).map(c=>HCAT[c]||c).join(', ')):'')+'. <span class="src">Ground disturbance here may need Historical Resources Act approval. Check the current Listing before you plan work.</span>':'Not on the Listing of Historic Resources';
+  const mil=bad(r.mil)?[]:[...new Set(r.mil)];
+  const milTxt=mil.length?'<b>Yes:</b> '+esc(mil.join('; '))+' <span class="src">Federal Department of National Defence land. Access is restricted.</span>':'No';
   const parkTxt=park?esc(park.attributes.NAME)+' <span class="src">'+esc(PTYPE[park.attributes.TYPE]||park.attributes.TYPE)+'. Activities and land use here follow park rules and permits.</span>':'Not in a park or protected area';
   const line=(k,v,s)=>`<div class="row"><span class="k">${k}</span><div>${v}${s?'<span class="src">'+s+'</span>':''}</div></div>`;
   const errTxt=v=>'<span class="err">Service did not answer: '+esc(v.err)+'</span>';
 
-  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',fish:fish?fish.attributes.FISHUNIT_NAME:'',park:park?park.attributes.NAME+' ('+(PTYPE[park.attributes.TYPE]||park.attributes.TYPE)+')':'',at:today()};
+  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',fish:fish?fish.attributes.FISHUNIT_NAME:'',park:park?park.attributes.NAME+' ('+(PTYPE[park.attributes.TYPE]||park.attributes.TYPE)+')':'',hrv:hrv?'HRV '+hrv.HRV+(hrv.CATEGORY?' '+hrv.CATEGORY:''):'',mil:mil.join('; '),at:today()};
 
   rep.innerHTML=
    `<div class="lld">${esc(qtr||lld)}</div>
@@ -607,6 +619,8 @@ async function lookup(lat,lng,acc){
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
    line('Park or protected area',bad(r.park)?errTxt(r.park):parkTxt,S.park)+
+   line('Historic resources',bad(r.hrv)?errTxt(r.hrv):hrvTxt,S.hrv)+
+   line('Military land',bad(r.mil)?errTxt(r.mil):milTxt,S.mil)+
    line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),S.ind)+
    line('On reserve or settlement',bad(r.res)||bad(r.met)?errTxt(r.res.err?r.res:r.met):((onRes.length||met.length)?'<b>Yes:</b> '+esc([...onRes.map(x=>x.name+' ('+x.nation+')'),...met.map(m=>m+' Métis Settlement')].join('; ')):'No'),'')+
    line('Reserves within 100 km',bad(r.res)?errTxt(r.res):(resList.length?'<ul>'+resList.map(x=>`<li><b>${esc(x.name)}</b>, ${x.km.toFixed(1)} km ${x.dir}. ${esc(x.nation)}${x.tc&&x.tc!=='Unaffiliated'?', '+esc(x.tc):''}</li>`).join('')+'</ul>':'None found'),S.ind)+
@@ -624,7 +638,7 @@ function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.l
   'County or MD: '+(x.mun||'not in a rural municipality'),'Treaty area: '+(x.tre||'none'),
   'On reserve or settlement: '+((x.onRes.length||x.met.length)?[...x.onRes,...x.met].join('; '):'no'),
   'Reserves within 100 km: '+(x.res.length?x.res.map(r=>`${r.name} ${r.km.toFixed(1)} km ${r.dir}`).join('; '):'none'),
-  'Park or protected area: '+(x.park||'none'),'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
+  'Park or protected area: '+(x.park||'none'),'Historic resources listing: '+(x.hrv||'not listed'),'Military land: '+(x.mil||'no'),'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
   x.hospER?'Nearest hospital: '+x.hospER.name+', '+x.hospER.km.toFixed(1)+' km straight line, '+dtxt(x.hospER.drive)+' (OpenStreetMap; confirm before use)':'',
   x.med?'Nearest medical facility: '+x.med.name+' ('+x.med.kind+'), '+x.med.km.toFixed(1)+' km straight line, '+dtxt(x.med.drive):'',
   'Source: Government of Alberta map services, read '+x.at].filter(Boolean).join('\n')}
