@@ -67,7 +67,7 @@ input,select{font:16px system-ui,-apple-system,Roboto,Arial,sans-serif;padding:9
 <header><a class="btn" href="index.html" aria-label="Back to the Quarter Section map">Map</a><h1>Quarter <span>Section</span> Camera</h1><button type="button" id="setb">Setup</button></header>
 <div id="stage">
  <div id="vf" hidden><video id="vid" playsinline muted autoplay></video><canvas id="ov"></canvas><div id="flash"></div></div>
- <div id="start"><strong>GPS photo camera</strong><p>Each photo gets your bearing, coordinates, accuracy, elevation, logo, label, job number and time burned on. Photos stay on this phone until you save or share them.</p><button class="pri" type="button" id="go">Start camera</button><p class="small">Allow camera, location and motion when asked.</p></div>
+ <div id="start"><strong>GPS photo camera</strong><p>Each photo gets your bearing, coordinates, accuracy, elevation, logo, label, job number and time burned on. Photos stay on this phone until you save or share them.</p><button class="pri" type="button" id="go">Start camera</button><p class="small">Allow camera, location and motion when asked.</p><div class="acts" id="alt" hidden><button type="button" id="altCam">Use the phone camera app</button><button type="button" id="altOld">Stamp a saved photo</button></div></div>
  <button type="button" id="compassbtn">Turn on compass</button>
  <div id="stat" aria-live="polite"></div>
 </div>
@@ -273,14 +273,15 @@ async function refresh(){try{PH=await allPhotos()}catch(e){PH=[]}
   if($('photos').classList.contains('on'))renderGrid()}
 const thumbUrl=p=>thumbs[p.id]||(thumbs[p.id]=URL.createObjectURL(p.thumb||p.blob));
 // ---------- capture ----------
-let stream=null,raf=0;
+let stream=null,raf=0,noLive=false;
 async function startCam(){
   $('go').disabled=true;
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:4032},height:{ideal:3024}}})}
   catch(e){try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})}catch(e2){$('go').disabled=false;
-    $('start').querySelector('p').textContent=e2&&e2.name==='NotAllowedError'?'Camera is blocked. Allow the camera for this page in your browser settings, then tap Start camera again. You can also take photos with the phone camera app from Setup.':'The camera could not start here. You can still take photos with the phone camera app from Setup.';return}}
+    $('start').querySelector('p').textContent=e2&&e2.name==='NotAllowedError'?'Camera is blocked. Allow the camera for this page in your browser settings, then tap Start camera again, or use the phone camera app below.':'The live camera could not start here. You can still take photos with the phone camera app, and this page stamps them.';
+    $('alt').hidden=false;noLive=true;$('shoot').disabled=false;return}}
   const v=$('vid');v.srcObject=stream;try{await v.play()}catch(e){}
-  $('start').style.display='none';$('vf').hidden=false;$('shoot').disabled=false;fit();loop()}
+  noLive=false;$('alt').hidden=true;$('start').style.display='none';$('vf').hidden=false;$('shoot').disabled=false;fit();loop()}
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cancelAnimationFrame(raf)}
 function fit(){const v=$('vid'),st=$('stage');const vw=v.videoWidth||4,vh=v.videoHeight||3,W=st.clientWidth,H=st.clientHeight;const k=Math.min(W/vw,H/vh);
   const w=Math.floor(vw*k),h=Math.floor(vh*k);$('vf').style.width=w+'px';$('vf').style.height=h+'px';
@@ -306,7 +307,8 @@ async function shoot(){const v=$('vid');if(!v.videoWidth)return;const m=meta();
   if(m.lat==null&&!confirm('There is no GPS fix yet, so this photo will have no location and will not show on the map. Take it anyway?'))return;
   $('flash').style.opacity=.8;setTimeout(()=>$('flash').style.opacity=0,120);
   $('shoot').disabled=true;try{await finish(v,v.videoWidth,v.videoHeight,m)}catch(e){alert('Could not save the photo: '+e.message)}finally{$('shoot').disabled=false}}
-$('shoot').onclick=shoot;
+$('shoot').onclick=()=>noLive?pick(true):shoot();
+$('altCam').onclick=()=>pick(true);$('altOld').onclick=()=>pick(false);
 // phone camera app, or a saved photo
 let pickMeta=null;
 function pick(capture){pickMeta=meta();const p=$('pick');if(capture)p.setAttribute('capture','environment');else p.removeAttribute('capture');p.value='';p.click()}
