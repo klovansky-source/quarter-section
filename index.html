@@ -47,6 +47,11 @@ ul{margin:4px 0 0;padding-left:18px}
 #saved li{margin:6px 0}
 #saved a{color:var(--ink)}
 .leaflet-container{font:13px Archivo,sans-serif}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 2px 0 4px;vertical-align:-1px;opacity:.8}
+.leaflet-control-layers-overlays label{margin:4px 0}
+.lbl{background:rgba(255,255,255,.75);border:0;box-shadow:none;padding:0 3px;font-weight:600;font-size:11px;color:#222}
+.lbl:before{display:none}
+.hint{display:none;background:#fff;border:2px solid #111;padding:4px 8px;font-weight:600;max-width:220px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -76,6 +81,11 @@ const L_MUN='/titan/rest/services/boundaries/municipal_boundary_public/MapServer
 const L_IND='/mimas/rest/services/boundaries/indigenous_land_public/MapServer/';
 const L_WMU='/mimas/rest/services/boundaries/fishwild_wildlife_mgmt_unit_public/MapServer/0';
 const L_FUR='/titan/rest/services/boundaries/registered_fur_managment/MapServer/0';
+const L_FISH='/titan/rest/services/fisheries/fisheries_regulations/MapServer/';
+const AER='https://gis.energy.gov.ab.ca/arcgis/rest/services/Geoview/ERCB_Ext_PROD/MapServer';
+const TCOL={'4':'#2e7d32','6':'#e65100','7':'#1565c0','8':'#6a1b9a','10':'#c2185b'};
+const tcol=n=>{const m=String(n||'').match(/(\d+)/);return (m&&TCOL[m[1]])||'#8d6e00'};
+const FCOL={ES:'#00838f',PP:'#ef6c00',NB:'#283593'};
 const MUNS=[[3,'MD_NAME','County or municipal district'],[1,'SPMUN_NAME','Specialized municipality'],[2,'ID_NAME','Improvement district'],[0,'SPAREA_NAME','Special area']];
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -126,16 +136,49 @@ const map=L.map('map',{zoomControl:false}).setView([54.5,-115],5);
 L.control.zoom({position:'bottomleft'}).addTo(map);
 const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
 const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imagery &copy; Esri'});
+// image layer drawn by a map service for the current view
 const Exp=L.Layer.extend({
-  initialize(path,layers){this.path=path;this.layers=layers},
+  initialize(base,layers,o={}){this.base=base;this.layers=layers;this.o={opacity:.6,minZoom:0,...o}},
   onAdd(m){this._m=m;this._f=()=>this._draw();m.on('moveend',this._f);this._draw()},
-  onRemove(m){m.off('moveend',this._f);if(this._o)m.removeLayer(this._o)},
-  _draw(){const m=this._m,b=m.getBounds(),s=m.getSize();
-    const u=GEO+this.path+'/export?'+new URLSearchParams({bbox:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),bboxSR:4326,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:'show:'+this.layers,f:'image'});
-    const o=L.imageOverlay(u,b,{opacity:.6});o.addTo(m);const old=this._o;this._o=o;if(old)o.once('load',()=>m.removeLayer(old))}
+  onRemove(m){m.off('moveend',this._f);if(this._o)m.removeLayer(this._o);this._o=null;hint()},
+  _draw(){const m=this._m;
+    if(m.getZoom()<this.o.minZoom){if(this._o)m.removeLayer(this._o);this._o=null;hint();return}
+    const b=m.getBounds(),sz=m.getSize();
+    const u=this.base+'/export?'+new URLSearchParams({bbox:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),bboxSR:4326,imageSR:3857,size:sz.x+','+sz.y,format:'png32',transparent:true,layers:'show:'+this.layers,f:'image'});
+    const o=L.imageOverlay(u,b,{opacity:this.o.opacity,interactive:false});o.addTo(m);const old=this._o;this._o=o;if(old)o.once('load',()=>m.removeLayer(old));hint()}
 });
-const indig=new Exp(L_IND.slice(0,-1),'0,1');
-L.control.layers({'Street map':osm,'Satellite':sat},{'Reserves and Métis Settlements':indig},{position:'topright'}).addTo(map);
+// outlines and shading fetched for the current view
+const Vec=L.Layer.extend({
+  initialize(path,fields,style,o={}){this.path=path;this.fields=fields;this.style=style;this.o=o},
+  onAdd(m){this._m=m;this._g=L.geoJSON(null,{style:this.style,interactive:false}).addTo(m);this._f=()=>this._draw();m.on('moveend',this._f);this._draw()},
+  onRemove(m){m.off('moveend',this._f);m.removeLayer(this._g);this._seq=(this._seq||0)+1},
+  _draw(){const m=this._m,b=m.getBounds(),seq=this._seq=(this._seq||0)+1;
+    const off=(b.getEast()-b.getWest())/m.getSize().x;
+    const u=GEO+this.path+'/query?'+new URLSearchParams({where:'1=1',geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:this.fields,returnGeometry:true,outSR:4326,maxAllowableOffset:off.toFixed(6),geometryPrecision:5,f:'geojson'});
+    fetch(u).then(r=>r.json()).then(j=>{if(seq!==this._seq||!j.features)return;this._g.clearLayers();this._g.addData(j);if(this.o.labels)this._label()}).catch(()=>{})},
+  _label(){this._g.eachLayer(l=>{const t=this.o.labels(l.feature.properties);if(t)l.bindTooltip(t,{permanent:true,direction:'center',className:'lbl'})})}
+});
+const sw=c=>`<i class="sw" style="background:${c}"></i>`;
+const OV=[
+  ['treaty','Treaty areas '+['4','6','7','8','10'].map(n=>sw(TCOL[n])+n).join(' '),new Vec(L_IND+'2','TREATY_NAME',f=>({color:tcol(f.properties.TREATY_NAME),weight:1.5,fillColor:tcol(f.properties.TREATY_NAME),fillOpacity:.18}),{labels:p=>p.TREATY_NAME})],
+  ['wmu','Hunting units (WMU lines)',new Vec(L_WMU,'WMUNIT_CODE,WMUNIT_NAME',()=>({color:'#b71c1c',weight:1.4,fill:false,dashArray:'5 3'}),{labels:p=>map.getZoom()>=8?String(+p.WMUNIT_CODE):''})],
+  ['fish','Fishing zones '+['ES','PP','NB'].map(k=>sw(FCOL[k])+k).join(' '),new Vec(L_FISH+'4','FISHUNIT_NAME',f=>({color:FCOL[String(f.properties.FISHUNIT_NAME).slice(0,2)]||'#00838f',weight:2,fill:false}),{labels:p=>p.FISHUNIT_NAME})],
+  ['fishreg','Lake and river fishing rules (zoom in)',new Exp(GEO+L_FISH.slice(0,-1),'0,1',{opacity:.7,minZoom:9})],
+  ['res','Reserves and Métis Settlements',new Exp(GEO+L_IND.slice(0,-1),'0,1')],
+  ['wells','Wells (zoom in)',new Exp(AER,'3,9',{opacity:.9,minZoom:11})],
+  ['pipe','Pipelines (zoom in)',new Exp(AER,'10',{opacity:.9,minZoom:11})],
+  ['fac','Oil and gas facilities (zoom in)',new Exp(AER,'11',{opacity:.9,minZoom:11})]
+];
+const LKEY='qs.layers';
+const ovs={};OV.forEach(([k,label,l])=>ovs[label]=l);
+L.control.layers({'Street map':osm,'Satellite':sat},ovs,{position:'topright',collapsed:true}).addTo(map);
+let onSet=new Set();try{onSet=new Set(JSON.parse(localStorage.getItem(LKEY)||'[]'))}catch(e){}
+OV.forEach(([k,,l])=>{if(onSet.has(k))l.addTo(map)});
+const saveLayers=()=>localStorage.setItem(LKEY,JSON.stringify(OV.filter(([,,l])=>map.hasLayer(l)).map(([k])=>k)));
+map.on('overlayadd overlayremove',()=>{saveLayers();hint()});
+const hintBox=L.control({position:'bottomright'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';return d};hintBox.addTo(map);
+function hint(){const d=document.getElementById('hint');if(!d)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));d.textContent=need.length?'Zoom in to see: '+need.join(', '):'';d.style.display=need.length?'block':'none'}
+map.on('zoomend',hint);
 let pin=null,box=null;
 
 function setPin(lat,lng){
@@ -195,11 +238,12 @@ async function lookup(lat,lng,acc){
     tre:get(L_IND+'2',pt(lat,lng,{outFields:'TREATY_NAME'})),
     res:get(L_IND+'1',pt(lat,lng,{distance:100000,units:'esriSRUnit_Meter',outFields:'IRES_NAME,NTN_NAME,TC_NAME',returnGeometry:true,outSR:4326,maxAllowableOffset:0.001})),
     wmu:get(L_WMU,pt(lat,lng,{outFields:'WMUNIT_NAME,WMUNIT_CODE'})),
-    fur:get(L_FUR,pt(lat,lng,{outFields:'RFMA_NAME,RFMA_CODE'}))
+    fur:get(L_FUR,pt(lat,lng,{outFields:'RFMA_NAME,RFMA_CODE'})),
+    fish:get(L_FISH+'4',pt(lat,lng,{outFields:'FISHUNIT_NAME'}))
   };
   const r={};
   await Promise.all(Object.entries(tasks).map(([k,p])=>p.then(v=>r[k]=v,e=>r[k]={err:e.message})));
-  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas')};
+  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas'),fish:await src(L_FISH+'4','Fish Management Zones')};
   const bad=v=>v&&v.err;
   const failed=Object.values(r).filter(bad);
   if(failed.length===Object.keys(r).length){rep.innerHTML='<div class="empty"><strong>The Alberta map services did not answer.</strong>'+esc(failed[0].err)+'. If this page is open inside another app, open it in your phone browser instead.</div>';return}
@@ -224,10 +268,11 @@ async function lookup(lat,lng,acc){
   }
   const wmu=bad(r.wmu)?null:r.wmu[0];
   const fur=bad(r.fur)?null:r.fur[0];
+  const fish=bad(r.fish)?null:r.fish[0];
   const line=(k,v,s)=>`<div class="row"><span class="k">${k}</span><div>${v}${s?'<span class="src">'+s+'</span>':''}</div></div>`;
   const errTxt=v=>'<span class="err">Service did not answer: '+esc(v.err)+'</span>';
 
-  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',at:today()};
+  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',fish:fish?fish.attributes.FISHUNIT_NAME:'',at:today()};
 
   rep.innerHTML=
    `<div class="lld">${esc(lld)}</div>
@@ -240,9 +285,10 @@ async function lookup(lat,lng,acc){
    line('On reserve or settlement',bad(r.res)||bad(r.met)?errTxt(r.res.err?r.res:r.met):((onRes.length||met.length)?'<b>Yes:</b> '+esc([...onRes.map(x=>x.name+' ('+x.nation+')'),...met.map(m=>m+' Métis Settlement')].join('; ')):'No'),'')+
    line('Reserves within 100 km',bad(r.res)?errTxt(r.res):(resList.length?'<ul>'+resList.map(x=>`<li><b>${esc(x.name)}</b>, ${x.km.toFixed(1)} km ${x.dir}. ${esc(x.nation)}${x.tc&&x.tc!=='Unaffiliated'?', '+esc(x.tc):''}</li>`).join('')+'</ul>':'None found'),S.ind)+
    line('Hunting unit',bad(r.wmu)?errTxt(r.wmu):(wmu?esc(last.wmu):'Not in a wildlife management unit'),S.wmu)+
+   line('Fishing zone',bad(r.fish)?errTxt(r.fish):(fish?'Fish Management Zone '+esc(last.fish)+' <span class="src">Check the Alberta sportfishing regulations for this zone and the water body.</span>':'Not in a fish management zone'),S.fish)+
    `<div class="sec f">Field preview</div>`+
    line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
-   line('Wells and pipelines','Not in this version yet. Planned from the Alberta Energy Regulator\'s free well list and pipeline file.','')+
+   line('Wells and pipelines','On the map: open the layers button and turn on Wells, Pipelines or Facilities, then zoom in close. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
     <div class="sec">Saved spots</div><ul id="saved"></ul>`;
   $('copy').onclick=copy;$('save').onclick=save;showSaved();
@@ -252,7 +298,7 @@ function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.l
   'County or MD: '+(x.mun||'not in a rural municipality'),'Treaty area: '+(x.tre||'none'),
   'On reserve or settlement: '+((x.onRes.length||x.met.length)?[...x.onRes,...x.met].join('; '):'no'),
   'Reserves within 100 km: '+(x.res.length?x.res.map(r=>`${r.name} ${r.km.toFixed(1)} km ${r.dir}`).join('; '):'none'),
-  'Hunting unit: '+(x.wmu||'none'),'Trapline area: '+(x.fur||'none'),
+  'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
   'Source: Government of Alberta map services, read '+x.at].join('\n')}
 async function copy(){try{await navigator.clipboard.writeText(text(last));$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy blocked'}}
 const KEY='ablookup.saved';
