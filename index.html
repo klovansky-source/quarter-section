@@ -237,6 +237,7 @@ const MedLayer=L.Layer.extend({
 const sw=c=>`<i class="sw" style="background:${c}"></i>`;
 const OV=[
   ['treaty','Treaty areas '+['4','6','7','8','10'].map(n=>sw(TCOL[n])+n).join(' '),new Vec(L_IND+'2','TREATY_NAME',f=>({color:tcol(f.properties.TREATY_NAME),weight:1.5,fillColor:tcol(f.properties.TREATY_NAME),fillOpacity:.18}),{labels:p=>p.TREATY_NAME})],
+  ['mun','Counties and municipal districts',L.layerGroup(MUNS.map(([id,f])=>new Vec(L_MUN+id,f,()=>({color:'#37474f',weight:2,fill:true,fillOpacity:0,opacity:.85}),{labels:p=>map.getZoom()>=7?p[f]:''})))],
   ['wmu','Hunting units (WMU lines)',new Vec(L_WMU,'WMUNIT_CODE,WMUNIT_NAME',()=>({color:'#b71c1c',weight:1.4,fill:false,dashArray:'5 3'}),{labels:p=>map.getZoom()>=8?String(+p.WMUNIT_CODE):''})],
   ['fish','Fishing zones '+['ES','PP','NB'].map(k=>sw(FCOL[k])+k).join(' '),new Vec(L_FISH+'4','FISHUNIT_NAME',f=>({color:FCOL[String(f.properties.FISHUNIT_NAME).slice(0,2)]||'#00838f',weight:2,fill:false}),{labels:p=>p.FISHUNIT_NAME})],
   ['fishreg','Lake and river fishing rules (zoom in)',new Exp(GEO+L_FISH.slice(0,-1),'0,1',{opacity:.7,minZoom:9})],
