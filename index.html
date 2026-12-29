@@ -63,7 +63,7 @@ ul{margin:4px 0 0;padding-left:18px}
 #emb{background:var(--red);border-color:var(--red);color:#fff;font-weight:800;min-height:40px;padding:0 16px;font-size:16px}
 #camb{font:700 15px Archivo,sans-serif;min-height:40px;padding:0 12px;border-radius:6px;border:2px solid var(--ink);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
 @media(max-width:400px){header{gap:8px;padding:10px 10px}h1{font-size:19px}#emb{padding:0 10px}#camb{padding:0 9px}}
-.kph{display:block;width:100%;max-width:100%;margin:4px 0;border-radius:4px;cursor:zoom-in;background:#eee;min-height:60px}
+.kph{display:block;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:contain;margin:4px 0;border-radius:4px;cursor:zoom-in;background:#eee;min-height:60px}
 .kdir{background:none;border:0}
 #kview{position:fixed;inset:0;z-index:3500;background:#000;display:none;flex-direction:column}
 #kview.on{display:flex}#kview .bar{display:flex;gap:8px;padding:8px;justify-content:flex-end}#kview .bar a,#kview .bar button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:2px solid #fff;background:#000;color:#fff;display:inline-flex;align-items:center;text-decoration:none}
@@ -750,7 +750,8 @@ map.on('overlayadd overlayremove',e=>{const id=Object.keys(KF.lay).find(i=>KF.la
 function kView(src,name){$('kvi').src=src;$('kvs').href=src;$('kvs').setAttribute('download',name||'photo.jpg');$('kview').classList.add('on')}
 $('kvx').onclick=()=>{$('kview').classList.remove('on');$('kvi').removeAttribute('src')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('kview').classList.contains('on'))$('kvx').click()});
-map.on('popupopen',e=>{const pe=e.popup.getElement();if(pe)pe.querySelectorAll('.kph').forEach(i=>{i.onclick=()=>kView(i.src,i.dataset.k.replace(/^.*\//,''));i.onload=()=>e.popup.update()});const b=pe&&pe.querySelector('.klook');if(b)b.onclick=()=>{const [a,c]=b.dataset.ll.split(',').map(Number);map.closePopup();lookup(a,c)}});
+document.addEventListener('click',e=>{const i=e.target.closest&&e.target.closest('.kph');if(i)kView(i.src,i.dataset.k.replace(/^.*\//,''))});
+map.on('popupopen',e=>{const pe=e.popup.getElement();const b=pe&&pe.querySelector('.klook');if(b)b.onclick=()=>{const [a,c]=b.dataset.ll.split(',').map(Number);map.closePopup();lookup(a,c)}});
 let kMsg='';
 async function kImport(file){if(!file)return;kMsg='Opening '+file.name+'…';showFiles();
   try{if(file.size>40e6)throw new Error('that file is over 40 MB');const buf=await file.arrayBuffer(),b=new Uint8Array(buf,0,4);
