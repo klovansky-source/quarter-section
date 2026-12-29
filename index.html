@@ -235,7 +235,7 @@ async function lookup(lat,lng,acc){
     <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button></div>
     <div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
-   line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt,S.mun)+
+   line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
    line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),S.ind)+
    line('On reserve or settlement',bad(r.res)||bad(r.met)?errTxt(r.res.err?r.res:r.met):((onRes.length||met.length)?'<b>Yes:</b> '+esc([...onRes.map(x=>x.name+' ('+x.nation+')'),...met.map(m=>m+' Métis Settlement')].join('; ')):'No'),'')+
    line('Reserves within 100 km',bad(r.res)?errTxt(r.res):(resList.length?'<ul>'+resList.map(x=>`<li><b>${esc(x.name)}</b>, ${x.km.toFixed(1)} km ${x.dir}. ${esc(x.nation)}${x.tc&&x.tc!=='Unaffiliated'?', '+esc(x.tc):''}</li>`).join('')+'</ul>':'None found'),S.ind)+
