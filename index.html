@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quarter Section</title>
+<meta name="description" content="Drop a pin or use GPS anywhere in Alberta to see the legal land description, county or MD, treaty area, nearest reserves and First Nations, hunting unit and trapline area, from Alberta's public map services.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mut:light-dark(#5b5b5b,#a9a9a9);--line:light-dark(#d9d9d9,#2c2c2c);--red:#e4002b;--panel:light-dark(#f3f3f3,#181818)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:4px solid var(--ink)}
+h1{font-size:22px;line-height:1.05;margin:0;font-stretch:112%;font-weight:800;flex:1}
+h1 span{color:var(--red)}
+.tag{font-size:12px;border:1px solid var(--ink);padding:1px 6px;border-radius:3px;white-space:nowrap}
+main{display:grid;grid-template-columns:minmax(0,1fr);height:calc(100% - 52px)}
+#mapwrap{position:relative;height:52vh;min-height:300px}
+#map{position:absolute;inset:0}
+#report{overflow:auto;padding:16px 16px 40px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}#mapwrap{height:auto}#report{border-left:1px solid var(--line)}}
+form{display:flex;gap:8px;position:absolute;top:10px;left:10px;right:10px;z-index:500}
+input{flex:1;font:16px Archivo,sans-serif;padding:10px 12px;border:2px solid #111;border-radius:6px;background:#fff;color:#111}
+button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+form button{border-color:#111;background:#111;color:#fff}
+#gps{position:absolute;right:10px;bottom:24px;z-index:500}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.lld{font-size:34px;line-height:1.05;font-weight:800;font-stretch:112%;margin:4px 0 2px}
+.coords{color:var(--mut);font-size:14px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.row b{font-weight:700}
+.k{font-size:13px;color:var(--mut);padding-top:2px}
+.src{display:block;font-size:13px;color:var(--mut)}
+.sec{margin:22px 0 4px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center}
+.sec::after{content:"";flex:1;border-top:4px solid var(--ink)}
+.sec.f{color:var(--red)}.sec.f::after{border-color:var(--red)}
+ul{margin:4px 0 0;padding-left:18px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.note{font-size:14px;color:var(--mut);margin-top:18px}
+.err{color:var(--red)}
+.empty{padding:24px 0;color:var(--mut)}
+.empty strong{display:block;color:var(--ink);font-size:24px;line-height:1.1;font-stretch:112%;margin-bottom:8px}
+#saved li{margin:6px 0}
+#saved a{color:var(--ink)}
+.leaflet-container{font:13px Archivo,sans-serif}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Quarter <span>Section</span></h1><span class="tag" id="tier">Free + Field preview</span></header>
+<main>
+<div id="mapwrap">
+ <div id="map" aria-label="Map of Alberta. Tap to drop a pin."></div>
+ <form id="f" autocomplete="off">
+  <input id="q" placeholder="LSD 4-16-49-7 W5, SW 16-49-7 W5 or 53.22, -114.98" aria-label="Legal land description or coordinates">
+  <button>Go</button>
+ </form>
+ <button id="gps" class="pri" type="button">Use my location</button>
+</div>
+<section id="report" aria-live="polite">
+ <div class="empty"><strong>Tap the map, use your location, or type a legal land description.</strong>The report shows the land description, county or MD, treaty area, nearby reserves and First Nations, hunting unit and trapline area, read live from Alberta's public map services.</div>
+ <div class="sec">Saved spots</div>
+ <ul id="saved"></ul>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const GEO='https://geospatial.alberta.ca';
+const L_LSD='/titan/rest/services/cadastre/ct_seamless_legal_subdivision_grid/MapServer/0';
+const L_MUN='/titan/rest/services/boundaries/municipal_boundary_public/MapServer/';
+const L_IND='/mimas/rest/services/boundaries/indigenous_land_public/MapServer/';
+const L_WMU='/mimas/rest/services/boundaries/fishwild_wildlife_mgmt_unit_public/MapServer/0';
+const L_FUR='/titan/rest/services/boundaries/registered_fur_managment/MapServer/0';
+const MUNS=[[3,'MD_NAME','County or municipal district'],[1,'SPMUN_NAME','Specialized municipality'],[2,'ID_NAME','Improvement district'],[0,'SPAREA_NAME','Special area']];
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const rep=$('report');
+const today=()=>{const d=new Date();return d.toLocaleDateString('en-CA')+' '+d.toLocaleTimeString('en-CA',{hour:'2-digit',minute:'2-digit'})};
+
+async function q(path,params){
+  const u=GEO+path+'/query?'+new URLSearchParams({...params,f:'json'});
+  const r=await fetch(u);
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  if(j.error)throw new Error(j.error.message||'service error');
+  return j;
+}
+const pt=(lat,lng,extra={})=>({geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',returnGeometry:false,...extra});
+
+const meta={};
+async function layerInfo(path){
+  if(!meta[path])meta[path]=fetch(GEO+path+'?f=json').then(r=>r.json()).then(j=>{
+    const t=j.editingInfo&&(j.editingInfo.dataLastEditDate||j.editingInfo.lastEditDate);
+    return {name:j.name||'',date:t?new Date(t).toLocaleDateString('en-CA'):''};
+  }).catch(()=>({name:'',date:''}));
+  return meta[path];
+}
+async function src(path,label){
+  const m=await layerInfo(path);
+  return 'Government of Alberta map service, '+esc(label||m.name)+(m.date?', data updated '+m.date:', update date not published')+'. Read '+today()+'.';
+}
+
+// distance helpers (km)
+const R=6371,rad=Math.PI/180;
+function proj(lat0){const k=Math.cos(lat0*rad);return (lat,lng)=>[lng*rad*R*k,lat*rad*R]}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1];let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/((dx*dx+dy*dy)||1);t=Math.max(0,Math.min(1,t));const x=a[0]+t*dx-p[0],y=a[1]+t*dy-p[1];return [Math.hypot(x,y),a[0]+t*dx,a[1]+t*dy]}
+function inRing(p,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const[a,b]=[ring[i],ring[j]];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+const DIRS=['N','NE','E','SE','S','SW','W','NW'];
+function nearest(lat,lng,rings){
+  const P=proj(lat),p=P(lat,lng);let best=[1e9,0,0],inside=false,cnt=0;
+  for(const ring of rings){const r=ring.map(([x,y])=>P(y,x));if(inRing(p,r))cnt++;
+    for(let i=1;i<r.length;i++){const d=segDist(p,r[i-1],r[i]);if(d[0]<best[0])best=d}}
+  inside=cnt%2===1;
+  const ang=Math.atan2(best[1]-p[0],best[2]-p[1])/rad;
+  return {km:inside?0:best[0],dir:DIRS[Math.round(((ang+360)%360)/45)%8]};
+}
+
+// map
+const map=L.map('map',{zoomControl:false}).setView([54.5,-115],5);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imagery &copy; Esri'});
+const Exp=L.Layer.extend({
+  initialize(path,layers){this.path=path;this.layers=layers},
+  onAdd(m){this._m=m;this._f=()=>this._draw();m.on('moveend',this._f);this._draw()},
+  onRemove(m){m.off('moveend',this._f);if(this._o)m.removeLayer(this._o)},
+  _draw(){const m=this._m,b=m.getBounds(),s=m.getSize();
+    const u=GEO+this.path+'/export?'+new URLSearchParams({bbox:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),bboxSR:4326,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,layers:'show:'+this.layers,f:'image'});
+    const o=L.imageOverlay(u,b,{opacity:.6});o.addTo(m);const old=this._o;this._o=o;if(old)o.once('load',()=>m.removeLayer(old))}
+});
+const indig=new Exp(L_IND.slice(0,-1),'0,1');
+L.control.layers({'Street map':osm,'Satellite':sat},{'Reserves and Métis Settlements':indig},{position:'topright'}).addTo(map);
+let pin=null,box=null;
+
+function setPin(lat,lng){
+  if(pin)pin.setLatLng([lat,lng]);else pin=L.circleMarker([lat,lng],{radius:9,color:'#fff',weight:3,fillColor:'#e4002b',fillOpacity:1}).addTo(map);
+}
+map.on('click',e=>{if(box){map.removeLayer(box);box=null}lookup(e.latlng.lat,e.latlng.lng)});
+
+$('gps').onclick=()=>{
+  if(!navigator.geolocation){status('This browser has no location service.');return}
+  $('gps').textContent='Finding you…';
+  navigator.geolocation.getCurrentPosition(p=>{$('gps').textContent='Use my location';
+    const {latitude:a,longitude:o,accuracy:acc}=p.coords;map.setView([a,o],14);lookup(a,o,acc)},
+    e=>{$('gps').textContent='Use my location';status('Location not available: '+e.message+'. Allow location for this page in your phone settings, or type the land description.')},
+    {enableHighAccuracy:true,timeout:15000});
+};
+
+function status(msg){rep.querySelector('.empty')?rep.querySelector('.empty').innerHTML='<strong>'+esc(msg)+'</strong>':rep.insertAdjacentHTML('afterbegin','<p class="err">'+esc(msg)+'</p>')}
+
+// legal land description parsing
+function parse(s){
+  s=s.trim().toUpperCase().replace(/\b(LSD|SEC|TWP|RGE|MER)\b\.?/g,' ').replace(/\s+/g,' ').trim();
+  let m;
+  if(m=s.match(/^(-?\d{1,3}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/)){let a=+m[1],b=+m[2];if(Math.abs(a)>90){[a,b]=[b,a]}if(b>0)b=-b;return{lat:a,lng:b}}
+  const W='[-\\s]*W\\s*M?\\s*([4-6])\\s*M?$';
+  if(m=s.match(new RegExp('^(NE|NW|SE|SW)[-\\s]*(\\d{1,2})[-\\s]+(\\d{1,3})[-\\s]+(\\d{1,2})'+W)))return{qtr:m[1],sec:+m[2],twp:+m[3],rge:+m[4],mer:+m[5]};
+  if(m=s.match(new RegExp('^(\\d{1,2})[-\\s]+(\\d{1,2})[-\\s]+(\\d{1,3})[-\\s]+(\\d{1,2})'+W)))return{lsd:+m[1],sec:+m[2],twp:+m[3],rge:+m[4],mer:+m[5]};
+  if(m=s.match(new RegExp('^(\\d{1,2})[-\\s]+(\\d{1,3})[-\\s]+(\\d{1,2})'+W)))return{sec:+m[1],twp:+m[2],rge:+m[3],mer:+m[4]};
+  if(m=s.match(new RegExp('^(\\d{1,3})[-\\s]+(\\d{1,2})'+W)))return{twp:+m[1],rge:+m[2],mer:+m[3]};
+  return null;
+}
+$('f').onsubmit=async e=>{
+  e.preventDefault();const v=parse($('q').value);
+  if(!v){status('Type a land description like 4-16-49-7 W5, SW 16-49-7 W5, 16-49-7 W5 or 49-7 W5, or coordinates like 53.22, -114.98.');return}
+  if('lat' in v){map.setView([v.lat,v.lng],14);lookup(v.lat,v.lng);return}
+  let w=`MER=${v.mer} AND RGE=${v.rge} AND TWP=${v.twp}`;
+  if(v.sec)w+=` AND SEC=${v.sec}`;if(v.lsd)w+=` AND LSD=${v.lsd}`;if(v.qtr)w+=` AND QTR='${v.qtr}'`;
+  try{
+    const j=await q(L_LSD,{where:w,returnExtentOnly:true,outSR:4326});
+    const x=j.extent;if(!x||x.xmin==null||isNaN(x.xmin)){status('No such land description in the Alberta Township System.');return}
+    const b=[[x.ymin,x.xmin],[x.ymax,x.xmax]];
+    if(box)map.removeLayer(box);box=L.rectangle(b,{color:'#e4002b',weight:2,fill:false}).addTo(map);
+    map.fitBounds(b,{maxZoom:15,padding:[30,30]});
+    lookup((x.ymin+x.ymax)/2,(x.xmin+x.xmax)/2);
+  }catch(err){status('The Alberta map service did not answer ('+err.message+'). Try again in a minute.')}
+};
+
+// the report
+let last=null;
+async function lookup(lat,lng,acc){
+  setPin(lat,lng);
+  rep.innerHTML='<div class="empty"><strong>Looking up '+lat.toFixed(5)+', '+lng.toFixed(5)+'…</strong></div>';
+  const get=(p,par)=>q(p,par).then(j=>j.features||[]);
+  const tasks={
+    lsd:get(L_LSD,pt(lat,lng,{outFields:'DESCRIPTOR,MER,RGE,TWP,SEC,QTR,LSD'})),
+    mun:Promise.all(MUNS.map(([id,f])=>get(L_MUN+id,pt(lat,lng,{outFields:f})).then(fs=>fs.map(x=>({id,name:x.attributes[f]}))))).then(a=>a.flat()),
+    met:get(L_IND+'0',pt(lat,lng,{outFields:'METIS_NAME'})),
+    tre:get(L_IND+'2',pt(lat,lng,{outFields:'TREATY_NAME'})),
+    res:get(L_IND+'1',pt(lat,lng,{distance:100000,units:'esriSRUnit_Meter',outFields:'IRES_NAME,NTN_NAME,TC_NAME',returnGeometry:true,outSR:4326,maxAllowableOffset:0.001})),
+    wmu:get(L_WMU,pt(lat,lng,{outFields:'WMUNIT_NAME,WMUNIT_CODE'})),
+    fur:get(L_FUR,pt(lat,lng,{outFields:'RFMA_NAME,RFMA_CODE'}))
+  };
+  const r={};
+  await Promise.all(Object.entries(tasks).map(([k,p])=>p.then(v=>r[k]=v,e=>r[k]={err:e.message})));
+  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas')};
+  const bad=v=>v&&v.err;
+  const failed=Object.values(r).filter(bad);
+  if(failed.length===Object.keys(r).length){rep.innerHTML='<div class="empty"><strong>The Alberta map services did not answer.</strong>'+esc(failed[0].err)+'. If this page is open inside another app, open it in your phone browser instead.</div>';return}
+
+  // land description
+  let lld='Outside the Alberta Township System',qtr='';
+  if(!bad(r.lsd)&&r.lsd[0]){const a=r.lsd[0].attributes;lld=`LSD ${a.LSD}-${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`;qtr=`${a.QTR} ${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`}
+  // municipality
+  const mun=bad(r.mun)?null:r.mun[0];
+  const munTxt=mun?esc(mun.name)+' <span class="src">'+MUNS.find(m=>m[0]===mun.id)[2]+'</span>':'Not in a rural municipality. The pin may be inside a town, city or village, or on Métis Settlement or reserve land.';
+  // treaty, Métis
+  const tre=bad(r.tre)?null:r.tre.map(f=>f.attributes.TREATY_NAME);
+  const met=bad(r.met)?[]:r.met.map(f=>f.attributes.METIS_NAME);
+  // reserves
+  let resList=[],onRes=[];
+  if(!bad(r.res)){
+    const by={};
+    for(const f of r.res){const a=f.attributes,g=f.geometry;if(!g||!g.rings)continue;const n=nearest(lat,lng,g.rings);
+      const k=a.IRES_NAME;if(!by[k]||n.km<by[k].km)by[k]={...n,name:a.IRES_NAME,nation:a.NTN_NAME,tc:a.TC_NAME}}
+    const all=Object.values(by).filter(x=>x.km<=100).sort((a,b)=>a.km-b.km);
+    onRes=all.filter(x=>x.km===0);resList=all.filter(x=>x.km>0).slice(0,6);
+  }
+  const wmu=bad(r.wmu)?null:r.wmu[0];
+  const fur=bad(r.fur)?null:r.fur[0];
+  const line=(k,v,s)=>`<div class="row"><span class="k">${k}</span><div>${v}${s?'<span class="src">'+s+'</span>':''}</div></div>`;
+  const errTxt=v=>'<span class="err">Service did not answer: '+esc(v.err)+'</span>';
+
+  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',at:today()};
+
+  rep.innerHTML=
+   `<div class="lld">${esc(lld)}</div>
+    <div class="coords">${esc(qtr)}${qtr?' · ':''}${lat.toFixed(5)}, ${lng.toFixed(5)}${acc?' · GPS ±'+Math.round(acc)+' m':''}</div>
+    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button></div>
+    <div class="sec">Free report</div>`+
+   line('Land description',esc(lld),S.lsd)+
+   line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt,S.mun)+
+   line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),'')+
+   line('On reserve or settlement',bad(r.res)||bad(r.met)?errTxt(r.res.err?r.res:r.met):((onRes.length||met.length)?'<b>Yes:</b> '+esc([...onRes.map(x=>x.name+' ('+x.nation+')'),...met.map(m=>m+' Métis Settlement')].join('; ')):'No'),'')+
+   line('Reserves within 100 km',bad(r.res)?errTxt(r.res):(resList.length?'<ul>'+resList.map(x=>`<li><b>${esc(x.name)}</b>, ${x.km.toFixed(1)} km ${x.dir}. ${esc(x.nation)}${x.tc&&x.tc!=='Unaffiliated'?', '+esc(x.tc):''}</li>`).join('')+'</ul>':'None found'),S.ind)+
+   line('Hunting unit',bad(r.wmu)?errTxt(r.wmu):(wmu?esc(last.wmu):'Not in a wildlife management unit'),S.wmu)+
+   `<div class="sec f">Field preview</div>`+
+   line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
+   line('Wells and pipelines','Not in this version yet. Planned from the Alberta Energy Regulator\'s free well list and pipeline file.','')+
+   `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
+    <div class="sec">Saved spots</div><ul id="saved"></ul>`;
+  $('copy').onclick=copy;$('save').onclick=save;showSaved();
+}
+
+function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.lng.toFixed(5),
+  'County or MD: '+(x.mun||'not in a rural municipality'),'Treaty area: '+(x.tre||'none'),
+  'On reserve or settlement: '+((x.onRes.length||x.met.length)?[...x.onRes,...x.met].join('; '):'no'),
+  'Reserves within 100 km: '+(x.res.length?x.res.map(r=>`${r.name} ${r.km.toFixed(1)} km ${r.dir}`).join('; '):'none'),
+  'Hunting unit: '+(x.wmu||'none'),'Trapline area: '+(x.fur||'none'),
+  'Source: Government of Alberta map services, read '+x.at].join('\n')}
+async function copy(){try{await navigator.clipboard.writeText(text(last));$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy blocked'}}
+const KEY='ablookup.saved';
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
+function save(){const a=load();a.unshift({lld:last.lld,lat:last.lat,lng:last.lng,mun:last.mun,at:last.at});try{localStorage.setItem(KEY,JSON.stringify(a.slice(0,50)));$('save').textContent='Saved'}catch(e){$('save').textContent='Could not save'}showSaved()}
+function showSaved(){const el=$('saved');if(!el)return;const a=load();
+  el.innerHTML=a.length?a.map((s,i)=>`<li><a href="#" data-i="${i}">${esc(s.lld)}</a> <span class="src">${esc(s.mun)} · saved ${esc(s.at)}</span></li>`).join(''):'<li class="src">None yet. Saved spots stay on this phone.</li>';
+  el.querySelectorAll('a').forEach(x=>x.onclick=ev=>{ev.preventDefault();const s=a[+x.dataset.i];map.setView([s.lat,s.lng],14);lookup(s.lat,s.lng)})}
+showSaved();
+}
+</script>
+</body>
+</html>
