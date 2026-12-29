@@ -121,6 +121,9 @@ const rings=g=>g.rings.map(r=>r.map(([x,y])=>[y,x]));
 const TCOL={'4':'#2e7d32','6':'#e65100','7':'#1565c0','8':'#6a1b9a','10':'#c2185b'};
 const tcol=n=>{const m=String(n||'').match(/(\d+)/);return (m&&TCOL[m[1]])||'#8d6e00'};
 const FCOL={ES:'#00838f',PP:'#ef6c00',NB:'#283593'};
+const L_PARK='/titan/rest/services/boundary/parks_protected_areas_alberta/MapServer/0';
+const PTYPE={NP:'National park',PP:'Provincial park',WPP:'Wildland provincial park',PRA:'Provincial recreation area',WP:'Wilderness park',WA:'Wilderness area',ER:'Ecological reserve',NA:'Natural area',HR:'Heritage rangeland'};
+const pcol=t=>t==='NP'?'#1b5e20':(t==='PP'||t==='WPP')?'#43a047':t==='PRA'?'#9ccc65':'#00897b';
 const MUNS=[[3,'MD_NAME','County or municipal district'],[1,'SPMUN_NAME','Specialized municipality'],[2,'ID_NAME','Improvement district'],[0,'SPAREA_NAME','Special area']];
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -238,6 +241,7 @@ const sw=c=>`<i class="sw" style="background:${c}"></i>`;
 const OV=[
   ['treaty','Treaty areas '+['4','6','7','8','10'].map(n=>sw(TCOL[n])+n).join(' '),new Vec(L_IND+'2','TREATY_NAME',f=>({color:tcol(f.properties.TREATY_NAME),weight:1.5,fillColor:tcol(f.properties.TREATY_NAME),fillOpacity:.18}),{labels:p=>p.TREATY_NAME})],
   ['mun','Counties and municipal districts',L.layerGroup(MUNS.map(([id,f])=>new Vec(L_MUN+id,f,()=>({color:'#37474f',weight:2,fill:true,fillOpacity:0,opacity:.85}),{labels:p=>map.getZoom()>=7?p[f]:''})))],
+  ['park','Parks: '+sw('#1b5e20')+'national '+sw('#43a047')+'provincial '+sw('#9ccc65')+'rec area '+sw('#00897b')+'other protected',new Vec(L_PARK,'NAME,TYPE',f=>({color:pcol(f.properties.TYPE),weight:1.5,fillColor:pcol(f.properties.TYPE),fillOpacity:.3}),{labels:p=>map.getZoom()>=9||(p.TYPE==='NP'&&map.getZoom()>=6)?p.NAME:''})],
   ['wmu','Hunting units (WMU lines)',new Vec(L_WMU,'WMUNIT_CODE,WMUNIT_NAME',()=>({color:'#b71c1c',weight:1.4,fill:false,dashArray:'5 3'}),{labels:p=>map.getZoom()>=8?String(+p.WMUNIT_CODE):''})],
   ['fish','Fishing zones '+['ES','PP','NB'].map(k=>sw(FCOL[k])+k).join(' '),new Vec(L_FISH+'4','FISHUNIT_NAME',f=>({color:FCOL[String(f.properties.FISHUNIT_NAME).slice(0,2)]||'#00838f',weight:2,fill:false}),{labels:p=>p.FISHUNIT_NAME})],
   ['fishreg','Lake and river fishing rules (zoom in)',new Exp(GEO+L_FISH.slice(0,-1),'0,1',{opacity:.7,minZoom:9})],
@@ -553,11 +557,12 @@ async function lookup(lat,lng,acc){
     res:get(L_IND+'1',pt(lat,lng,{distance:100000,units:'esriSRUnit_Meter',outFields:'IRES_NAME,NTN_NAME,TC_NAME',returnGeometry:true,outSR:4326,maxAllowableOffset:0.001})),
     wmu:get(L_WMU,pt(lat,lng,{outFields:'WMUNIT_NAME,WMUNIT_CODE'})),
     fur:get(L_FUR,pt(lat,lng,{outFields:'RFMA_NAME,RFMA_CODE'})),
-    fish:get(L_FISH+'4',pt(lat,lng,{outFields:'FISHUNIT_NAME'}))
+    fish:get(L_FISH+'4',pt(lat,lng,{outFields:'FISHUNIT_NAME'})),
+    park:get(L_PARK,pt(lat,lng,{outFields:'NAME,TYPE'}))
   };
   const r={};
   await Promise.all(Object.entries(tasks).map(([k,p])=>p.then(v=>r[k]=v,e=>r[k]={err:e.message})));
-  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas'),fish:await src(L_FISH+'4','Fish Management Zones')};
+  const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas'),fish:await src(L_FISH+'4','Fish Management Zones'),park:await src(L_PARK,'Parks and Protected Areas of Alberta, including national parks')};
   const bad=v=>v&&v.err;
   const failed=Object.values(r).filter(bad);
   if(failed.length===Object.keys(r).length){rep.innerHTML='<div class="empty"><strong>The Alberta map services did not answer.</strong>'+esc(failed[0].err)+'. If this page is open inside another app, open it in your phone browser instead.</div>';return}
@@ -583,10 +588,12 @@ async function lookup(lat,lng,acc){
   const wmu=bad(r.wmu)?null:r.wmu[0];
   const fur=bad(r.fur)?null:r.fur[0];
   const fish=bad(r.fish)?null:r.fish[0];
+  const park=bad(r.park)?null:r.park[0];
+  const parkTxt=park?esc(park.attributes.NAME)+' <span class="src">'+esc(PTYPE[park.attributes.TYPE]||park.attributes.TYPE)+'. Activities and land use here follow park rules and permits.</span>':'Not in a park or protected area';
   const line=(k,v,s)=>`<div class="row"><span class="k">${k}</span><div>${v}${s?'<span class="src">'+s+'</span>':''}</div></div>`;
   const errTxt=v=>'<span class="err">Service did not answer: '+esc(v.err)+'</span>';
 
-  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',fish:fish?fish.attributes.FISHUNIT_NAME:'',at:today()};
+  last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',fish:fish?fish.attributes.FISHUNIT_NAME:'',park:park?park.attributes.NAME+' ('+(PTYPE[park.attributes.TYPE]||park.attributes.TYPE)+')':'',at:today()};
 
   rep.innerHTML=
    `<div class="lld">${esc(qtr||lld)}</div>
@@ -599,6 +606,7 @@ async function lookup(lat,lng,acc){
    `<div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
+   line('Park or protected area',bad(r.park)?errTxt(r.park):parkTxt,S.park)+
    line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),S.ind)+
    line('On reserve or settlement',bad(r.res)||bad(r.met)?errTxt(r.res.err?r.res:r.met):((onRes.length||met.length)?'<b>Yes:</b> '+esc([...onRes.map(x=>x.name+' ('+x.nation+')'),...met.map(m=>m+' Métis Settlement')].join('; ')):'No'),'')+
    line('Reserves within 100 km',bad(r.res)?errTxt(r.res):(resList.length?'<ul>'+resList.map(x=>`<li><b>${esc(x.name)}</b>, ${x.km.toFixed(1)} km ${x.dir}. ${esc(x.nation)}${x.tc&&x.tc!=='Unaffiliated'?', '+esc(x.tc):''}</li>`).join('')+'</ul>':'None found'),S.ind)+
@@ -616,7 +624,7 @@ function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.l
   'County or MD: '+(x.mun||'not in a rural municipality'),'Treaty area: '+(x.tre||'none'),
   'On reserve or settlement: '+((x.onRes.length||x.met.length)?[...x.onRes,...x.met].join('; '):'no'),
   'Reserves within 100 km: '+(x.res.length?x.res.map(r=>`${r.name} ${r.km.toFixed(1)} km ${r.dir}`).join('; '):'none'),
-  'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
+  'Park or protected area: '+(x.park||'none'),'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
   x.hospER?'Nearest hospital: '+x.hospER.name+', '+x.hospER.km.toFixed(1)+' km straight line, '+dtxt(x.hospER.drive)+' (OpenStreetMap; confirm before use)':'',
   x.med?'Nearest medical facility: '+x.med.name+' ('+x.med.kind+'), '+x.med.km.toFixed(1)+' km straight line, '+dtxt(x.med.drive):'',
   'Source: Government of Alberta map services, read '+x.at].filter(Boolean).join('\n')}
