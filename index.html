@@ -103,7 +103,7 @@ async function layerInfo(path){
 }
 async function src(path,label){
   const m=await layerInfo(path);
-  return 'Government of Alberta map service, '+esc(label||m.name)+(m.date?', data updated '+m.date:', update date not published')+'. Read '+today()+'.';
+  return 'Government of Alberta map service, '+esc(label||m.name)+(m.date?', data updated '+m.date:', update date not published')+'. Read '+today().replace(/\.$/,'')+'.';
 }
 
 // distance helpers (km)
@@ -236,7 +236,7 @@ async function lookup(lat,lng,acc){
     <div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt,S.mun)+
-   line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),'')+
+   line('Treaty area',bad(r.tre)?errTxt(r.tre):(tre.length?esc(tre.join(', ')):'Not inside a treaty boundary on this layer'),S.ind)+
    line('On reserve or settlement',bad(r.res)||bad(r.met)?errTxt(r.res.err?r.res:r.met):((onRes.length||met.length)?'<b>Yes:</b> '+esc([...onRes.map(x=>x.name+' ('+x.nation+')'),...met.map(m=>m+' Métis Settlement')].join('; ')):'No'),'')+
    line('Reserves within 100 km',bad(r.res)?errTxt(r.res):(resList.length?'<ul>'+resList.map(x=>`<li><b>${esc(x.name)}</b>, ${x.km.toFixed(1)} km ${x.dir}. ${esc(x.nation)}${x.tc&&x.tc!=='Unaffiliated'?', '+esc(x.tc):''}</li>`).join('')+'</ul>':'None found'),S.ind)+
    line('Hunting unit',bad(r.wmu)?errTxt(r.wmu):(wmu?esc(last.wmu):'Not in a wildlife management unit'),S.wmu)+
