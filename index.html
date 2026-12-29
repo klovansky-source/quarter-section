@@ -108,7 +108,7 @@ ul{margin:4px 0 0;padding-left:18px}
  <div class="empty"><strong>Tap the map, use your location, or type a legal land description.</strong>The report shows the land description, county or MD, treaty area, nearby reserves and First Nations, hunting unit and trapline area, read live from Alberta's public map services.</div>
  <div class="sec">Saved spots</div>
  <ul id="saved"></ul>
- <div class="sec">My map files (KMZ, KML)</div><div id="files"></div>
+ <div class="sec">My KMZ projects</div><div id="files"></div>
 </section>
 <input type="file" id="kfile" hidden>
 </main>
@@ -648,7 +648,7 @@ async function lookup(lat,lng,acc){
    line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
    line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
-    <div class="sec">Saved spots</div><ul id="saved"></ul><div class="sec">My map files (KMZ, KML)</div><div id="files"></div>`;
+    <div class="sec">Saved spots</div><ul id="saved"></ul><div class="sec">My KMZ projects</div><div id="files"></div>`;
   $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();showFiles();fillHosp(lat,lng);renderEm();
 }
 
@@ -721,7 +721,7 @@ function kmlLayer(txt,fname){
   });
   const extra=doc.getElementsByTagName('GroundOverlay').length+doc.getElementsByTagName('NetworkLink').length;
   return{g,count,skipped,extra}}
-const kLabel=r=>`File: ${esc(r.name)} <span class="kc">(${r.count})</span>`;
+const kLabel=r=>`KMZ: ${esc(r.name)} <span class="kc">(${r.count})</span>`;
 function kAttach(r,show){let k;try{k=kmlLayer(r.kml,r.name)}catch(e){return null}
   r.count=k.count;KF.lay[r.id]=k.g;layersCtl.addOverlay(k.g,kLabel(r));if(show)k.g.addTo(map);return k}
 map.on('overlayadd overlayremove',e=>{const id=Object.keys(KF.lay).find(i=>KF.lay[i]===e.layer);if(!id)return;const r=KF.list.find(x=>x.id===id);if(r){r.on=e.type==='overlayadd';kPut(r);showFiles()}});
@@ -739,15 +739,16 @@ async function kImport(file){if(!file)return;kMsg='Opening '+file.name+'…';sho
     try{await kPut(r)}catch(e){}if(!KF.db)kMsg+=' This browser would not store it, so it will be gone when you close the app.';
   }catch(e){kMsg='Could not open '+file.name+': '+e.message+'.'}
   showFiles()}
-function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Remove '+r.name+' from this phone?'))return;const l=KF.lay[id];if(l){map.removeLayer(l);layersCtl.removeLayer(l);delete KF.lay[id]}
-  KF.list=KF.list.filter(x=>x.id!==id);kDel(id);kMsg='Removed '+r.name+'.';showFiles()}
+function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Delete the project '+r.name+' from this device? You can import the file again later.'))return;const l=KF.lay[id];if(l){map.removeLayer(l);layersCtl.removeLayer(l);delete KF.lay[id]}
+  KF.list=KF.list.filter(x=>x.id!==id);kDel(id);kMsg='Deleted '+r.name+'.';showFiles()}
+function kRename(id){const r=KF.list.find(x=>x.id===id);if(!r)return;const n=(prompt('New name for this project',r.name)||'').trim().slice(0,80);if(!n||n===r.name)return;r.name=n;const l=KF.lay[id];if(l){layersCtl.removeLayer(l);layersCtl.addOverlay(l,kLabel(r))}kPut(r);kMsg='Renamed to '+n+'.';showFiles()}
 function kZoom(id){const l=KF.lay[id];if(!l)return;if(!map.hasLayer(l))l.addTo(map);map.fitBounds(l.getBounds(),{padding:[30,30],maxZoom:15})}
 const kPick=()=>$('kfile').click();
 function showFiles(){const el=$('files');if(!el)return;
-  el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+(KF.list.length?'<ul class="kl">'+KF.list.map(r=>`<li><b>${esc(r.name)}</b> <span class="src">${r.count} item${r.count===1?'':'s'} · added ${esc(r.at)} · ${r.on?'shown':'hidden'}</span><span class="kb"><button type="button" data-a="t" data-id="${r.id}">${r.on?'Hide':'Show'}</button><button type="button" data-a="z" data-id="${r.id}">Zoom to</button><button type="button" data-a="r" data-id="${r.id}">Remove</button></span></li>`).join('')+'</ul>':'<p class="src">None yet. Files you import stay on this device and are not uploaded anywhere.</p>')+
+  el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+(KF.list.length?'<ul class="kl">'+KF.list.map(r=>`<li><b>${esc(r.name)}</b> <span class="src">${r.count} item${r.count===1?'':'s'} · added ${esc(r.at)} · ${r.on?'open':'closed'}</span><span class="kb"><button type="button" data-a="t" data-id="${r.id}">${r.on?'Close':'Open'}</button><button type="button" data-a="z" data-id="${r.id}">Zoom to</button><button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`).join('')+'</ul>':'<p class="src">None yet. Each KMZ or KML you import is kept as a project on this device, not uploaded anywhere. Open or close it here or in the layers list.</p>')+
    '<div class="acts"><button type="button" id="kimp">Import KMZ or KML</button></div>';
   $('kimp').onclick=kPick;
-  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='z')kZoom(id);if(a==='r')kRemove(id);if(a==='t'){const l=KF.lay[id];if(l){map.hasLayer(l)?map.removeLayer(l):l.addTo(map)}}})}
+  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='z')kZoom(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l){map.hasLayer(l)?map.removeLayer(l):l.addTo(map)}}})}
 $('kfile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';kImport(f)};
 {const c=L.control({position:'topright'});c.onAdd=()=>{const b=L.DomUtil.create('button','kbtn');b.type='button';b.textContent='KMZ';b.title='Import a KMZ or KML file';b.setAttribute('aria-label','Import a KMZ or KML file');L.DomEvent.disableClickPropagation(b);b.onclick=kPick;return b};c.addTo(map)}
 kAll().then(a=>{a.sort((x,y)=>y.id.localeCompare(x.id));a.forEach(r=>{if(kAttach(r,r.on))KF.list.push(r)});showFiles()}).catch(()=>showFiles());
