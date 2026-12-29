@@ -56,11 +56,27 @@ ul{margin:4px 0 0;padding-left:18px}
 .aertip{max-width:300px;white-space:normal;padding:6px 8px}
 .qlbl{background:#ffb300;color:#111;font-size:12px}
 .hint{display:none;background:#fff;border:2px solid #111;padding:4px 8px;font-weight:600;max-width:220px}
+#emb{background:var(--red);border-color:var(--red);color:#fff;font-weight:800;min-height:40px;padding:0 16px;font-size:16px}
+#em{position:fixed;inset:0;z-index:2000;background:var(--bg);overflow:auto;display:none}
+#em.on{display:block}
+#em .bar{position:sticky;top:0;display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--red);color:#fff;z-index:1}
+#em .bar h2{flex:1;margin:0;font-size:24px;font-weight:800;font-stretch:112%}
+#em .bar button{border-color:#fff;background:transparent;color:#fff}
+#em .in{padding:16px 16px 48px;max-width:760px;margin:0 auto}
+.call{display:flex;align-items:center;justify-content:center;min-height:64px;border-radius:8px;background:var(--red);color:#fff;font-size:26px;font-weight:800;text-decoration:none;margin:4px 0 8px}
+.readout{border:3px solid var(--ink);border-radius:8px;padding:12px 14px;font-size:18px;line-height:1.45}
+.readout b{font-size:24px;font-stretch:112%}
+#em details{border-top:1px solid var(--line);padding:6px 0}
+#em summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+#em ol{padding-left:26px;margin:6px 0}#em ol li{margin:7px 0}
+.hi{width:22px;height:22px;background:#fff;border:2px solid #c62828;color:#c62828;font:800 14px/18px Archivo,sans-serif;border-radius:4px;text-align:center}
+.hi.er{background:#c62828;color:#fff}
+.lgh{display:inline-block;width:14px;height:14px;font-size:10px;line-height:11px;border-width:1.5px;vertical-align:-2px;margin:0 2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><h1>Quarter <span>Section</span></h1><span class="tag" id="tier">Free + Field preview</span></header>
+<header><h1>Quarter <span>Section</span></h1><button id="emb" type="button" aria-haspopup="dialog">Emergency</button></header>
 <main>
 <div id="mapwrap">
  <div id="map" aria-label="Map of Alberta. Tap to drop a pin."></div>
@@ -76,6 +92,7 @@ ul{margin:4px 0 0;padding-left:18px}
  <ul id="saved"></ul>
 </section>
 </main>
+<div id="em" role="dialog" aria-modal="true" aria-labelledby="emh"><div class="bar"><h2 id="emh">Emergency</h2><button id="emx" type="button">Close</button></div><div class="in" id="emin"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
@@ -181,6 +198,31 @@ const EVec=L.Layer.extend({
         if(lab){const t=this.o.labels(f.attributes);if(t)p.bindTooltip(t,{permanent:true,direction:'center',className:'lbl'})}
         this._g.addLayer(p)}}).catch(()=>{})}
 });
+// hospitals and clinics map layer (OpenStreetMap, cached on the phone for a week)
+const MKEY='qs.med.v1';let medAll=null,medP=null;
+function medData(){if(medAll)return Promise.resolve(medAll);
+  try{const c=JSON.parse(localStorage.getItem(MKEY)||'null');if(c&&Date.now()-c.t<7*864e5&&c.d&&c.d.length){medAll=c.d;return Promise.resolve(medAll)}}catch(e){}
+  return medP=medP||overpass('[out:json][timeout:90];nwr["amenity"~"^(hospital|clinic|doctors)$"](48.99,-120.1,60.01,-109.9);out center tags;',60000).then(j=>{
+    medAll=(j.elements||[]).map(medOf).filter(h=>h.lat&&h.er!=='no');
+    try{localStorage.setItem(MKEY,JSON.stringify({t:Date.now(),d:medAll}))}catch(e){}
+    return medAll}).finally(()=>{medP=null})}
+const hIcon=h=>L.divIcon({className:'',html:`<div class="hi${h.er==='yes'?' er':''}">H</div>`,iconSize:[22,22],iconAnchor:[11,11],popupAnchor:[0,-10]});
+function medPop(h,i){const d=last?hav(last.lat,last.lng,h.lat,h.lng):null;
+  return `<div class="aer"><b>${esc(h.name)}</b><div><span>Type:</span> ${esc(h.kind)}</div>${h.hosp?`<div>${h.er==='yes'?'Emergency department listed':'Emergency department not listed'}</div>`:''}${h.addr?`<div><span>Address:</span> ${esc(h.addr)}</div>`:''}${h.phone?`<div><span>Phone:</span> <a href="tel:${esc(h.phone.replace(/[^\d+]/g,''))}">${esc(h.phone)}</a></div>`:''}`+
+   (last?`<div>${d.toFixed(1)} km straight line from the pin</div><div><a href="${gdir([last.lat,last.lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route from the pin</a> · <a href="#" data-use="${i}">Use for emergency directions</a></div>`:`<div><a href="${gdir(null,[h.lat,h.lng])}" target="_blank" rel="noopener">Directions here</a></div>`)+
+   `<div class="src">OpenStreetMap contributors. Not an official Alberta Health Services list; confirm before you rely on it.</div></div>`}
+map.on('popupopen',e=>{const a=e.popup.getElement()&&e.popup.getElement().querySelector('[data-use]');if(a)a.onclick=ev=>{ev.preventDefault();const h=medAll&&medAll[+a.dataset.use];if(h)useDest(h)}});
+const MedLayer=L.Layer.extend({
+  onAdd(m){this._m=m;this._g=L.layerGroup().addTo(m);this._f=()=>this._zoom();m.on('zoomend',this._f);
+    if(this._h){this._g.addLayer(this._h);this._zoom();return}
+    medData().then(d=>{if(this._h)return;this._h=L.layerGroup();this._c=L.layerGroup();
+      d.forEach((h,i)=>{const mk=h.hosp?L.marker([h.lat,h.lng],{icon:hIcon(h),title:h.name,riseOnHover:true,zIndexOffset:500}):L.circleMarker([h.lat,h.lng],{radius:5,color:'#fff',weight:1.5,fillColor:'#1565c0',fillOpacity:1,bubblingMouseEvents:false});
+        mk.bindPopup(()=>medPop(h,i),{maxWidth:280,autoPanPaddingTopLeft:[10,70]});(h.hosp?this._h:this._c).addLayer(mk)});
+      if(m.hasLayer(this)){this._g.addLayer(this._h);this._zoom()}})
+     .catch(e=>{if(m.hasLayer(this))L.popup().setLatLng(m.getCenter()).setContent('<div class="aer">The hospital layer did not load ('+esc(e.message||'no answer')+'). Turn it off and on again in a minute.</div>').openOn(m)})},
+  onRemove(m){m.off('zoomend',this._f);m.removeLayer(this._g);this._g=null},
+  _zoom(){if(!this._c||!this._g)return;const z=this._m.getZoom()>=9;if(z&&!this._g.hasLayer(this._c))this._g.addLayer(this._c);if(!z&&this._g.hasLayer(this._c))this._g.removeLayer(this._c)}
+});
 const sw=c=>`<i class="sw" style="background:${c}"></i>`;
 const OV=[
   ['treaty','Treaty areas '+['4','6','7','8','10'].map(n=>sw(TCOL[n])+n).join(' '),new Vec(L_IND+'2','TREATY_NAME',f=>({color:tcol(f.properties.TREATY_NAME),weight:1.5,fillColor:tcol(f.properties.TREATY_NAME),fillOpacity:.18}),{labels:p=>p.TREATY_NAME})],
@@ -192,7 +234,8 @@ const OV=[
   ['pipe','Pipelines (zoom in)',new Exp(AER,'10',{opacity:.9,minZoom:11})],
   ['fac','Oil and gas facilities (zoom in)',new Exp(AER,'11',{opacity:.9,minZoom:11})],
   ['qtr','Quarter sections (zoom in)',new EVec(ATS+'/3','t18803Section,t18803QuarterSectionText','1=1',{color:'#111',weight:1.2,fill:false},{minZoom:12,labelZoom:14,labels:a=>a.t18803QuarterSectionText?a.t18803QuarterSectionText+' '+a.t18803Section:''})],
-  ['ra','Road allowances, original survey (zoom in)',new EVec(ATS+'/6','t18880RoadAllowance',"t18880RoadAllowance LIKE 'R%'",{color:'#795548',weight:2,opacity:.8,fillColor:'#a1887f',fillOpacity:.6},{minZoom:13})]
+  ['ra','Road allowances, original survey (zoom in)',new EVec(ATS+'/6','t18880RoadAllowance',"t18880RoadAllowance LIKE 'R%'",{color:'#795548',weight:2,opacity:.8,fillColor:'#a1887f',fillOpacity:.6},{minZoom:13})],
+  ['med','Hospitals <i class="hi er lgh">H</i> and clinics <i class="sw" style="background:#1565c0;border-radius:50%"></i>(clinics when zoomed in)',new MedLayer()]
 ];
 const LKEY='qs.layers';
 const ovs={};OV.forEach(([k,label,l])=>ovs[label]=l);
@@ -306,60 +349,180 @@ $('f').onsubmit=async e=>{
 // nearest hospitals (OpenStreetMap via Overpass)
 const gdir=(o,d)=>'https://www.google.com/maps/dir/?api=1'+(o?'&origin='+o[0].toFixed(6)+','+o[1].toFixed(6):'')+'&destination='+d[0].toFixed(6)+','+d[1].toFixed(6);
 function hav(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
-async function overpass(qy){
+async function overpass(qy,ms=20000){
   let err=null;
   for(const host of ['https://overpass.kumi.systems','https://overpass-api.de','https://maps.mail.ru/osm/tools/overpass']){
-    try{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+    try{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
       const r=await fetch(host+'/api/interpreter?data='+encodeURIComponent(qy),{signal:c.signal});clearTimeout(t);
       if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){err=e}}
   throw err||new Error('no answer');
 }
+function medOf(e){const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
+  const hosp=t.amenity==='hospital'||t.healthcare==='hospital';
+  const addr=[[t['addr:housenumber'],t['addr:street']].filter(Boolean).join(' '),t['addr:city']].filter(Boolean).join(', ');
+  return {name:t.name||(hosp?'Hospital':'Medical clinic'),lat:la,lng:lo,hosp,er:t.emergency||'',kind:hosp?'hospital':(t.amenity==='doctors'?'doctor\'s office':'clinic'),addr,phone:t.phone||t['contact:phone']||''}}
 function parseMed(j,lat,lng){const seen=new Set();
-  return (j.elements||[]).map(e=>{const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
-    const hosp=t.amenity==='hospital'||t.healthcare==='hospital';
-    return {name:t.name||(hosp?'Hospital':'Medical clinic'),lat:la,lng:lo,hosp,er:t.emergency||'',kind:hosp?'hospital':(t.amenity==='doctors'?'doctor\'s office':'clinic'),km:la?hav(lat,lng,la,lo):1e9}})
+  return (j.elements||[]).map(e=>{const h=medOf(e);h.km=h.lat?hav(lat,lng,h.lat,h.lng):1e9;return h})
    .filter(h=>h.lat&&h.er!=='no'&&!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind)).sort((a,b)=>a.km-b.km)}
 const hospQ=(lat,lng)=>overpass(`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`).then(j=>parseMed(j,lat,lng));
 const clinQ=(lat,lng)=>overpass(`[out:json][timeout:25];(nwr["amenity"="clinic"](around:60000,${lat},${lng});nwr["amenity"="doctors"](around:60000,${lat},${lng}););out center tags 60;`).then(j=>parseMed(j,lat,lng));
-async function drive(a,b){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
-  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=false`,{signal:c.signal});clearTimeout(t);
-  const j=await r.json();const x=j.routes&&j.routes[0];return x?{km:x.distance/1000,min:x.duration/60}:null}catch(e){return null}}
+// OSRM route service: one call at a time, as its fair-use rules ask
+let osrmQ=Promise.resolve();
+function osrm(path){const p=osrmQ.then(async()=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+    try{const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+path,{signal:c.signal});const j=await r.json();
+      if(j.code!=='Ok'||!j.routes||!j.routes[0])throw new Error(j.message||j.code||'no route');return j}finally{clearTimeout(t)}});
+  osrmQ=p.catch(()=>{}).then(()=>new Promise(r=>setTimeout(r,250)));return p}
+async function drive(a,b){try{const j=await osrm(`${a[1]},${a[0]};${b[1]},${b[0]}?overview=false`);const x=j.routes[0];return {km:x.distance/1000,min:x.duration/60}}catch(e){return null}}
+async function route(a,b){const j=await osrm(`${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson&steps=true`);const x=j.routes[0];
+  return {km:x.distance/1000,min:x.duration/60,steps:x.legs[0].steps,geom:x.geometry.coordinates,wp:j.waypoints}}
 const dtxt=d=>d?`${d.km.toFixed(1)} km by road, about ${d.min<60?Math.round(d.min)+' min':Math.floor(d.min/60)+' h '+Math.round(d.min%60)+' min'}`:'road distance not available';
+
+// written turn-by-turn directions
+const CMP=['north','northeast','east','southeast','south','southwest','west','northwest'];
+const cmp=b=>CMP[Math.round((((b||0)%360)+360)%360/45)%8];
+function roadName(s){const n=(s.name||'').trim(),r=(s.ref||'').trim();if(n&&r&&!n.includes(r))return `${n} (${r})`;return n||r||''}
+const kmt=m=>m<1000?Math.max(10,Math.round(m/10)*10)+' m':(m/1000).toFixed(1)+' km';
+function stepsText(steps,dest){const out=[];let prev='';
+  for(const s of steps){const m=s.maneuver||{},t=m.type,mod=(m.modifier||'').replace('uturn','U-turn'),rd=roadName(s),onto=rd?' onto '+rd:'';
+    const skip=()=>{if(out.length)out[out.length-1].d+=s.distance};
+    let x;
+    if(t==='depart')x=`Head ${cmp(m.bearing_after)}${rd?' on '+rd:''}`;
+    else if(t==='arrive')x=`Arrive at ${dest}`+(mod==='left'||mod==='right'?`, on your ${mod}`:'');
+    else if(t==='roundabout'||t==='rotary')x=`At the roundabout, take exit ${m.exit||1}${onto}`;
+    else if(t==='exit roundabout'||t==='exit rotary'){skip();continue}
+    else if(t==='new name'||t==='notification'){if(!rd||rd===prev){skip();continue}x=`Continue onto ${rd}`}
+    else if(t==='continue')x=mod&&mod!=='straight'?`Keep ${mod}${rd?' to stay on '+rd:''}`:`Continue${rd?' on '+rd:''}`;
+    else if(t==='merge')x=`Merge${mod&&mod!=='straight'?' '+mod:''}${onto}`;
+    else if(t==='on ramp')x=`Take the ramp${mod&&mod!=='straight'?' on the '+mod:''}${onto}`;
+    else if(t==='off ramp')x=`Take the exit${mod&&mod!=='straight'?' on the '+mod:''}${onto}`;
+    else if(t==='fork')x=`Keep ${mod||'straight'} at the fork${onto}`;
+    else if(t==='end of road')x=`At the end of the road, turn ${mod||'as the road goes'}${onto}`;
+    else if(mod==='straight')x=`Go straight${rd?' on '+rd:''}`;
+    else if(mod==='U-turn')x=`Make a U-turn${rd?' on '+rd:''}`;
+    else x=`Turn ${mod}${onto}`;
+    if(rd)prev=rd;
+    out.push({t:x,d:t==='arrive'?0:s.distance})}
+  return out}
+const stepLine=s=>s.d>0?`${s.t} and go ${kmt(s.d)}.`:`${s.t}.`;
+function snapNote(wp){if(!wp)return '';const n=wp.name||'an unnamed road';
+  return wp.distance>60?`The mapped route ends on ${n}, ${kmt(wp.distance)} from the site pin. The last stretch, such as a lease road or field access, is not on the map, so give the dispatcher landmarks for it.`:`The route reaches the site pin on ${n}.`}
+function nearRoad(D){const wp=D&&D.outR&&D.outR.wp[0]||D&&D.inR&&D.inR.wp[1];if(!wp)return '';return `Nearest mapped road: ${wp.name||'unnamed road'}, ${kmt(wp.distance)} from the site`}
+const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),mm=(a-d)*60,m=Math.floor(mm),s=(mm-m)*60;return `${d}°${String(m).padStart(2,'0')}'${s.toFixed(1).padStart(4,'0')}"${v<0?n:p}`};
+async function mkDirs(lat,lng,h){const site=[lat,lng],hp=[h.lat,h.lng];
+  const outR=await route(site,hp).catch(()=>null),inR=await route(hp,site).catch(()=>null);
+  if(!outR&&!inR)return null;
+  return {h,outR,inR,outSteps:outR?stepsText(outR.steps,h.name):null,inSteps:inR?stepsText(inR.steps,'the site'):null,at:today()}}
+let rline=null;
+function drawRoute(){if(rline){map.removeLayer(rline);rline=null}const D=last&&last.dirs;const g=D&&(D.outR||D.inR);if(!g)return;
+  rline=L.polyline(g.geom.map(([x,y])=>[y,x]),{color:'#c62828',weight:4,opacity:.75,interactive:false}).addTo(map)}
+
 function fillHosp(lat,lng){const el=$('hosp'),el2=$('med'),el3=$('hosp2');if(!el)return;
   const same=()=>last&&last.lat===lat&&last.lng===lng;
   const one=(h,d)=>`<b>${esc(h.name)}</b>${h.hosp?'':' ('+esc(h.kind)+')'}<br>${h.km.toFixed(1)} km straight line · ${dtxt(d)}${h.hosp?'<br>'+(h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'):''}<br><a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route from this spot</a>`;
   const note='<span class="src">Places from OpenStreetMap contributors; road distance and time from the OSRM route service on OpenStreetMap roads. Read '+esc(today().replace(/\.$/,''))+'. Not an official Alberta Health Services list, and lease or winter roads may differ. Confirm hours and the emergency department before you plan around them. In an emergency, call 911.</span>';
   const fail=(e,x)=>{if(x)x.innerHTML='<span class="err">The lookup did not answer ('+esc(e.message||'no answer')+'). Try again in a minute.</span>'};
   hospQ(lat,lng).then(async H=>{if(!same())return;const ER=H.filter(h=>h.er==='yes'),hosp=ER[0]||H[0]||null;
-    const dh=hosp?await drive([lat,lng],[hosp.lat,hosp.lng]):null;if(!same())return;
-    last.hospER=hosp?{...hosp,drive:dh}:null;
+    const D=hosp?await mkDirs(lat,lng,hosp):null;if(!same())return;
+    const dh=D&&D.outR?{km:D.outR.km,min:D.outR.min}:null;
+    last.hospER=hosp?{...hosp,drive:dh}:null;last.dirs=hosp?D:null;last.hospDone=true;
     el.innerHTML=hosp?one(hosp,dh):'None found within 200 km.';
     const others=H.filter(h=>h!==hosp).slice(0,2);
     el3.innerHTML=(others.length?'<ul>'+others.map(h=>`<li><b>${esc(h.name)}</b>, ${h.km.toFixed(1)} km straight line. ${h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'} <a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route</a></li>`).join('')+'</ul>':'None.')+note;
-  }).catch(e=>{fail(e,el);el3.textContent=''});
+    drawRoute();renderEm();
+  }).catch(e=>{if(!same())return;fail(e,el);el3.textContent='';last.hospErr=e.message||'no answer';renderEm()});
   clinQ(lat,lng).then(async M=>{if(!same())return;const med=M[0]||null;
     const dm=med?await drive([lat,lng],[med.lat,med.lng]):null;if(!same())return;
     last.med=med?{...med,drive:dm}:null;
     el2.innerHTML=med?one(med,dm):'No clinic found within 60 km. The nearest hospital above may be closest.';
   }).catch(e=>fail(e,el2));
 }
-async function share(){if(!last)return;const x=last,p=[x.lat,x.lng];
-  const t=[`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,x.mun?'County or MD: '+x.mun:'',
-    'Map: https://www.google.com/maps/search/?api=1&query='+x.lat.toFixed(6)+','+x.lng.toFixed(6),
-    'Directions to site: '+gdir(null,p),
-    x.hospER?`Nearest hospital: ${x.hospER.name}${x.hospER.er==='yes'?' (emergency listed)':''}, ${x.hospER.km.toFixed(1)} km straight line, ${dtxt(x.hospER.drive)}`:'',
-    x.hospER?'Route site to hospital: '+gdir(p,[x.hospER.lat,x.hospER.lng]):'',
-    x.med?`Nearest medical facility: ${x.med.name} (${x.med.kind}), ${x.med.km.toFixed(1)} km straight line, ${dtxt(x.med.drive)}`:'',
-    x.med?'Route site to medical facility: '+gdir(p,[x.med.lat,x.med.lng]):'',
-    (x.hospER||x.med)?'Confirm hours and services before you rely on them. In an emergency call 911.':'',
-    'From Quarter Section, '+x.at].filter(Boolean).join('\n');
-  try{if(navigator.share){await navigator.share({title:'Site directions: '+(x.qtr||x.lld),text:t});return}}catch(e){if(e.name==='AbortError')return}
-  try{await navigator.clipboard.writeText(t);$('share').textContent='Copied'}catch(e){$('share').textContent='Copy blocked'}}
+function useDest(h){if(!last)return;const {lat,lng}=last,same=()=>last&&last.lat===lat&&last.lng===lng;
+  h={...h,km:hav(lat,lng,h.lat,h.lng)};last.dirs=undefined;last.hospDone=false;map.closePopup();openEm();
+  mkDirs(lat,lng,h).then(D=>{if(!same())return;last.dirs=D;last.hospDone=true;drawRoute();renderEm()})}
+
+// text for sharing and the emergency response plan
+function dirsText(){const x=last,D=x.dirs,h=D&&D.h;
+  const a=['EMERGENCY DIRECTIONS',`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})`,
+    x.mun?'County or MD: '+x.mun:null,D?nearRoad(D)||null:null,'Map: https://www.google.com/maps/search/?api=1&query='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'In an emergency, call 911.'];
+  if(D){a.push('',`Nearest hospital: ${h.name}${h.er==='yes'?' (emergency department listed)':''}, ${h.km.toFixed(1)} km straight line${D.outR?', '+dtxt(D.outR):''}`,h.addr?'Address: '+h.addr:null,h.phone?'Phone: '+h.phone:null);
+    if(D.inSteps)a.push('',`TO THE SITE FROM ${h.name.toUpperCase()} (${dtxt(D.inR)})`,...D.inSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),snapNote(D.inR.wp[1]));
+    if(D.outSteps)a.push('',`FROM THE SITE TO ${h.name.toUpperCase()} (${dtxt(D.outR)})`,snapNote(D.outR.wp[0]),...D.outSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),'Route on Google Maps: '+gdir([x.lat,x.lng],[h.lat,h.lng]))}
+  else if(x.hospER===null&&x.hospDone)a.push('','No hospital found within 200 km.');
+  a.push('',`Hospital from OpenStreetMap; route from the OSRM route service on OpenStreetMap roads. Read ${D?D.at:x.at}. Not an official Alberta Health Services list. Drive and check this route before relying on it in an emergency response plan.`,'From Quarter Section');
+  return a.filter(v=>v!==null).join('\n')}
+async function share(){if(!last)return;const t=dirsText(),b=$('share');
+  try{if(navigator.share){await navigator.share({title:'Emergency directions: '+(last.qtr||last.lld),text:t});return}}catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(t);if(b)b.textContent='Copied';const b2=$('emshare');if(b2)b2.textContent='Copied'}catch(e){if(b)b.textContent='Copy blocked'}}
+function printErp(){const x=last,D=x&&x.dirs;if(!D)return;const w=window.open('','_blank');if(!w){alert('Your browser blocked the new page. Allow pop-ups for this site, or use Share written directions.');return}
+  const h=D.h,J=JSON.stringify({g:(D.outR||D.inR).geom,s:[x.lat,x.lng],h:[h.lat,h.lng]}).replace(/</g,'\\u003c');
+  const ol=st=>'<ol>'+st.map(s=>'<li>'+esc(stepLine(s))+'</li>').join('')+'</ol>';
+  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emergency directions ${esc(x.qtr||x.lld)}</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>body{font:15px/1.45 system-ui,sans-serif;margin:20px auto;max-width:780px;padding:0 16px;color:#111;background:#fff}h1{font-size:26px;margin:0 0 2px}h2{font-size:17px;margin:22px 0 6px;border-bottom:3px solid #111;break-after:avoid}
+.box{border:3px solid #c62828;padding:10px 14px;font-size:16px;margin-top:8px}.big{font-size:22px;font-weight:800}.m{height:330px;border:1px solid #999;margin-top:6px}ol{padding-left:24px}li{margin:4px 0}
+.f{display:inline-block;min-width:260px;border-bottom:1px solid #777}.np{margin:0 0 14px;display:flex;gap:8px}.np button{font:600 15px system-ui;min-height:44px;padding:0 16px;border:2px solid #111;border-radius:6px;background:#c62828;color:#fff;border-color:#c62828}
+.small{font-size:12.5px;color:#444}.lbl{font-weight:700;background:#fff;border:1px solid #111}@media print{.np{display:none}body{margin:0;max-width:none}.m{height:280px}}</style></head><body>
+<div class="np"><button onclick="print()">Print or save as PDF</button></div>
+<h1>Emergency directions</h1><div>Call 911 first. Read this location to the dispatcher.</div>
+<div class="box"><div class="big">${esc(x.qtr||x.lld)}</div>${x.qtr?esc(x.lld)+'<br>':''}GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} &nbsp; (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})${x.mun?'<br>'+esc(x.mun):''}${nearRoad(D)?'<br>'+esc(nearRoad(D)):''}</div>
+<p>Site or job name: <span class="f" contenteditable="true">&nbsp;</span><br>Site contact and phone: <span class="f" contenteditable="true">&nbsp;</span><br>Muster point: <span class="f" contenteditable="true">&nbsp;</span></p>
+<h2>Nearest hospital</h2><div><b>${esc(h.name)}</b>${h.er==='yes'?', emergency department listed':', emergency department not listed'}<br>${h.km.toFixed(1)} km straight line${D.outR?' · '+dtxt(D.outR):''}${h.addr?'<br>'+esc(h.addr):''}${h.phone?'<br>Phone '+esc(h.phone):''}</div>
+<h2>Route map</h2><div id="m1" class="m"></div>
+<h2>Site close-up</h2><div id="m2" class="m"></div>
+${D.inSteps?`<h2>To the site from ${esc(h.name)} (for responders) · ${dtxt(D.inR)}</h2>${ol(D.inSteps)}<p>${esc(snapNote(D.inR.wp[1]))}</p>`:''}
+${D.outSteps?`<h2>From the site to ${esc(h.name)} · ${dtxt(D.outR)}</h2><p>${esc(snapNote(D.outR.wp[0]))}</p>${ol(D.outSteps)}`:''}
+<p class="small">Site from Government of Alberta map services. Hospital from OpenStreetMap contributors; route from the OSRM route service on OpenStreetMap roads; maps &copy; OpenStreetMap contributors and imagery &copy; Esri. Read ${esc(D.at)}. Not an official Alberta Health Services list. Drive and check this route, and confirm the hospital's emergency department, before relying on it in an emergency response plan. Made with Quarter Section.</p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>
+<script>const D=${J};const pts=D.g.map(c=>[c[1],c[0]]);
+function mk(id,tiles,att,fit){const m=L.map(id,{zoomControl:false});L.tileLayer(tiles,{maxZoom:18,attribution:att}).addTo(m);const pl=L.polyline(pts,{color:'#c62828',weight:5}).addTo(m);
+L.circleMarker(D.s,{radius:9,color:'#fff',weight:3,fillColor:'#e4002b',fillOpacity:1}).addTo(m).bindTooltip('Site',{permanent:true,direction:'right',className:'lbl'});
+L.circleMarker(D.h,{radius:9,color:'#fff',weight:3,fillColor:'#1565c0',fillOpacity:1}).addTo(m).bindTooltip('Hospital',{permanent:true,direction:'right',className:'lbl'});
+if(fit)m.fitBounds(pl.getBounds(),{padding:[24,24]});else m.setView(D.s,15)}
+mk('m1','https://tile.openstreetmap.org/{z}/{x}/{y}.png','&copy; OpenStreetMap contributors',true);
+mk('m2','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','Imagery &copy; Esri',false);<\/script>
+</body></html>`);w.document.close()}
+
+// the emergency panel
+let emFinding=false;
+function openEm(){$('em').classList.add('on');document.body.style.overflow='hidden';if(!last&&!emFinding)emGps();renderEm();setTimeout(()=>$('emx').focus(),0)}
+function closeEm(){$('em').classList.remove('on');document.body.style.overflow=''}
+function emGps(){if(!navigator.geolocation){emFinding=false;renderEm('This browser has no location service.');return}
+  emFinding=true;renderEm();
+  navigator.geolocation.getCurrentPosition(p=>{emFinding=false;const {latitude:a,longitude:o,accuracy:acc}=p.coords;map.setView([a,o],14);lookup(a,o,acc)},
+    e=>{emFinding=false;renderEm('Location not available: '+e.message+'. Allow location for this page in your phone settings, or close this and type the land description.')},{enableHighAccuracy:true,timeout:15000})}
+function renderEm(msg){const el=$('emin');if(!el||!$('em').classList.contains('on'))return;
+  const call='<a class="call" href="tel:911">Call 911</a>';
+  if(!last||emFinding&&!msg){el.innerHTML=call+`<div class="empty"><strong>${emFinding?'Finding your location…':esc(msg||'No location yet.')}</strong>${emFinding?'':'Tap Use my location, or close this and tap the map or type the land description.'}</div><div class="acts"><button class="pri" id="emgps" type="button">Use my location</button></div>`;bindEm();return}
+  const x=last,D=x.dirs,h=(D&&D.h)||x.hospER;
+  const hospH=h?`<p><b>${esc(h.name)}</b><br>${h.km.toFixed(1)} km straight line${D&&D.outR?' · '+dtxt(D.outR):''}<br>${h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'}${h.addr?'<br>'+esc(h.addr):''}${h.phone?'<br>Phone <a href="tel:'+esc(h.phone.replace(/[^\d+]/g,''))+'">'+esc(h.phone)+'</a>':''}</p><div class="acts"><a class="btn" target="_blank" rel="noopener" href="${gdir([x.lat,x.lng],[h.lat,h.lng])}">Drive to the hospital</a></div>`
+    :x.hospErr?'<p class="err">The hospital lookup did not answer. Try again in a minute.</p>':x.hospDone?'<p>No hospital found within 200 km.</p>':'<p>Looking up…</p>';
+  let dirH;
+  if(D){dirH=(D.inSteps?`<details open><summary>To the site from ${esc(D.h.name)} (for responders) · ${dtxt(D.inR)}</summary><ol>${D.inSteps.map(s=>'<li>'+esc(stepLine(s))+'</li>').join('')}</ol><p class="src">${esc(snapNote(D.inR.wp[1]))}</p></details>`:'')+
+      (D.outSteps?`<details><summary>From the site to ${esc(D.h.name)} · ${dtxt(D.outR)}</summary><p class="src">${esc(snapNote(D.outR.wp[0]))}</p><ol>${D.outSteps.map(s=>'<li>'+esc(stepLine(s))+'</li>').join('')}</ol></details>`:'')+
+      `<div class="acts"><button class="pri" id="emprint" type="button">Print or save PDF</button><button id="emshare" type="button">Share written directions</button></div>`+
+      `<p class="src">Route from the OSRM route service on OpenStreetMap roads, read ${esc(D.at)}. Drive and check this route before relying on it in an emergency response plan. Lease and winter roads may not be mapped.</p>`}
+  else if(D===null&&x.hospDone)dirH='<p class="err">The route service did not give directions for this spot. Use Drive to the hospital above, or try again in a minute.</p>';
+  else if(x.hospErr||x.hospDone&&!h)dirH='<p>No directions without a hospital.</p>';
+  else dirH='<p>Working out the route…</p>';
+  el.innerHTML=call+(msg?`<p class="err">${esc(msg)}</p>`:'')+
+   `<div class="sec">Tell the dispatcher</div><div class="readout"><b>${esc(x.qtr||x.lld)}</b>${x.qtr?'<br>'+esc(x.lld):''}<br>GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}<br>${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}${x.mun?'<br>'+esc(x.mun):''}${nearRoad(D)?'<br>'+esc(nearRoad(D)):''}</div>
+    <div class="acts"><button id="emgps" type="button">Use my location instead</button><button id="emcopy" type="button">Copy location</button></div>`+
+   `<div class="sec">Nearest hospital</div>`+hospH+`<div class="sec">Written directions</div>`+dirH+
+   `<p class="note">Hospitals come from OpenStreetMap, not an official Alberta Health Services list. Confirm the emergency department. To pick another hospital, close this, turn on the Hospitals layer and tap one.</p>`;
+  bindEm()}
+function bindEm(){const on=(id,f)=>{const b=$(id);if(b)b.onclick=f};
+  on('emgps',emGps);on('emshare',share);on('emprint',printErp);
+  on('emcopy',async()=>{const x=last;const t=[x.qtr||x.lld,x.qtr?x.lld:null,`GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,`${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}`,x.mun||null,x.dirs?nearRoad(x.dirs)||null:null].filter(Boolean).join('\n');
+    try{await navigator.clipboard.writeText(t);$('emcopy').textContent='Copied'}catch(e){$('emcopy').textContent='Copy blocked'}})}
+$('emb').onclick=openEm;$('emx').onclick=closeEm;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('em').classList.contains('on'))closeEm()});
+
+
 
 // the report
 let last=null;
 async function lookup(lat,lng,acc){
-  setPin(lat,lng);
+  setPin(lat,lng);if(rline){map.removeLayer(rline);rline=null}
   rep.innerHTML='<div class="empty"><strong>Looking up '+lat.toFixed(5)+', '+lng.toFixed(5)+'…</strong></div>';
   const get=(p,par)=>q(p,par).then(j=>j.features||[]);
   const tasks={
@@ -408,8 +571,8 @@ async function lookup(lat,lng,acc){
   rep.innerHTML=
    `<div class="lld">${esc(qtr||lld)}</div>
     <div class="coords">${qtr?esc(lld)+' · ':''}${lat.toFixed(5)}, ${lng.toFixed(5)}${acc?' · GPS ±'+Math.round(acc)+' m':''}</div>
-    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="${gdir(null,[lat,lng])}">Directions here</a><button id="share" type="button">Share site directions</button></div>
-    <div class="sec">Emergency</div>`+
+    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="${gdir(null,[lat,lng])}">Directions here</a><button id="share" type="button">Share directions</button></div>
+    <div class="sec">Emergency</div><div class="acts"><button class="pri" id="emopen" type="button">Open emergency directions</button></div>`+
    line('Nearest hospital','<span id="hosp">Looking up…</span>','')+
    line('Nearest medical facility','<span id="med">Looking up…</span>','')+
    line('Other hospitals','<span id="hosp2">Looking up…</span>','')+
@@ -426,7 +589,7 @@ async function lookup(lat,lng,acc){
    line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
     <div class="sec">Saved spots</div><ul id="saved"></ul>`;
-  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;showSaved();fillHosp(lat,lng);
+  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();fillHosp(lat,lng);renderEm();
 }
 
 function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.lng.toFixed(5),
