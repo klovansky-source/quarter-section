@@ -223,7 +223,7 @@ if(window.matchMedia&&matchMedia('(hover: hover) and (pointer: fine)').matches){
   let ht=null,hseq=0;const tip=L.tooltip({direction:'top',offset:[0,-10],className:'aertip',opacity:1});
   map.on('mousemove',e=>{clearTimeout(ht);const seq=++hseq;if(map.hasLayer(tip))map.removeLayer(tip);
     ht=setTimeout(()=>aerIdentify(e.latlng,6).then(res=>{if(seq!==hseq||!res||!res.length)return;tip.setLatLng(e.latlng).setContent(aerHtml(res,2)).addTo(map)}),450)});
-  map.on('mouseout movestart',()=>{clearTimeout(ht);hseq++;if(map.hasLayer(tip))map.removeLayer(tip)});
+  map.on('mouseout movestart click',()=>{clearTimeout(ht);hseq++;if(map.hasLayer(tip))map.removeLayer(tip)});
 }
 let pin=null,box=null;
 
