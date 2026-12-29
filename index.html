@@ -41,6 +41,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 ul{margin:4px 0 0;padding-left:18px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .acts a.btn{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);display:inline-flex;align-items:center;text-decoration:none}
+.kbtn{min-height:44px;min-width:44px;padding:0 8px;font:700 13px Archivo,sans-serif;background:#fff;color:#111;border:2px solid rgba(0,0,0,.25);border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.kl{list-style:none;padding:0}.kl li{padding:8px 0;border-top:1px solid var(--line)}.kb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kb button{min-height:38px;font-size:14px}
+.kmsg{font-size:14px;margin:6px 0}.kc{color:#666;font-size:11px}
+.kpop{font-size:13px;line-height:1.35;max-height:260px;overflow:auto}.kpop .kd{margin:4px 0;white-space:normal}.kpop table{border-collapse:collapse;margin:4px 0}.kpop td{border-top:1px solid #ddd;padding:2px 6px 2px 0;vertical-align:top}.kpop td:first-child{color:#555}.kpop .src{font-size:11px;color:#666}.kpop button{min-height:36px;font-size:13px;margin-top:6px;background:#fff;color:#111;border-color:#111}
 .note{font-size:14px;color:var(--mut);margin-top:18px}
 .err{color:var(--red)}
 .empty{padding:24px 0;color:var(--mut)}
@@ -104,7 +108,9 @@ ul{margin:4px 0 0;padding-left:18px}
  <div class="empty"><strong>Tap the map, use your location, or type a legal land description.</strong>The report shows the land description, county or MD, treaty area, nearby reserves and First Nations, hunting unit and trapline area, read live from Alberta's public map services.</div>
  <div class="sec">Saved spots</div>
  <ul id="saved"></ul>
+ <div class="sec">My map files (KMZ, KML)</div><div id="files"></div>
 </section>
+<input type="file" id="kfile" hidden>
 </main>
 <div id="pv" role="dialog" aria-modal="true" aria-label="Printable emergency directions"><div class="bar np"><button id="pvp" class="pri" type="button">Print or save as PDF</button><button id="pvx" type="button">Close</button></div><div class="pin" id="pvin"></div></div>
 <div id="em" role="dialog" aria-modal="true" aria-labelledby="emh"><div class="bar"><h2 id="emh">Emergency</h2><button id="emx" type="button">Close</button></div><div class="in" id="emin"></div></div>
@@ -642,8 +648,8 @@ async function lookup(lat,lng,acc){
    line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
    line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
-    <div class="sec">Saved spots</div><ul id="saved"></ul>`;
-  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();fillHosp(lat,lng);renderEm();
+    <div class="sec">Saved spots</div><ul id="saved"></ul><div class="sec">My map files (KMZ, KML)</div><div id="files"></div>`;
+  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();showFiles();fillHosp(lat,lng);renderEm();
 }
 
 function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.lng.toFixed(5),
@@ -661,6 +667,91 @@ function save(){const a=load();a.unshift({lld:last.lld,lat:last.lat,lng:last.lng
 function showSaved(){const el=$('saved');if(!el)return;const a=load();
   el.innerHTML=a.length?a.map((s,i)=>`<li><a href="#" data-i="${i}">${esc(s.lld)}</a> <span class="src">${esc(s.mun)} · saved ${esc(s.at)}</span></li>`).join(''):'<li class="src">None yet. Saved spots stay on this phone.</li>';
   el.querySelectorAll('a').forEach(x=>x.onclick=ev=>{ev.preventDefault();const s=a[+x.dataset.i];map.setView([s.lat,s.lng],14);lookup(s.lat,s.lng)})}
+// ---- KMZ and KML import: files stay on this device (IndexedDB) ----
+const KF={db:null,list:[],lay:{}};
+function kdb(){if(KF.db)return Promise.resolve(KF.db);return new Promise((res,rej)=>{if(!window.indexedDB)return rej(new Error('no storage'));const r=indexedDB.open('qs.files',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('f',{keyPath:'id'});r.onsuccess=()=>{KF.db=r.result;res(KF.db)};r.onerror=()=>rej(r.error)})}
+function kst(mode,fn){return kdb().then(db=>new Promise((res,rej)=>{const t=db.transaction('f',mode),s=t.objectStore('f'),q=fn(s);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}))}
+const kAll=()=>kst('readonly',s=>s.getAll()).then(a=>a||[]);
+const kPut=o=>kst('readwrite',s=>s.put(o)).catch(()=>{});
+const kDel=id=>kst('readwrite',s=>s.delete(id)).catch(()=>{});
+// read a zip (KMZ) with the browser's own deflate support
+async function unzipKml(buf){const v=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
+  for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65600);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('not a KMZ (zip) file');
+  const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const ents=[];const td=new TextDecoder();
+  for(let k=0;k<n;k++){if(v.getUint32(p,true)!==0x02014b50)break;const meth=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),off=v.getUint32(p+42,true);
+    ents.push({name:td.decode(u8.subarray(p+46,p+46+nl)),meth,cs,off});p+=46+nl+xl+cl}
+  const kmls=ents.filter(x=>/\.kml$/i.test(x.name));if(!kmls.length)throw new Error('no KML inside this KMZ');
+  const x=kmls.find(x=>/(^|\/)doc\.kml$/i.test(x.name))||kmls.sort((a,b)=>a.name.split('/').length-b.name.split('/').length)[0];
+  const lh=x.off,ds=lh+30+v.getUint16(lh+26,true)+v.getUint16(lh+28,true),raw=u8.subarray(ds,ds+x.cs);
+  if(x.meth===0)return td.decode(raw);
+  if(x.meth!==8)throw new Error('this KMZ uses a packing method the app cannot read');
+  if(!window.DecompressionStream)throw new Error('this browser cannot open KMZ files; try a KML file or update the browser');
+  const st=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return td.decode(await new Response(st).arrayBuffer())}
+const kcol=s=>{s=String(s||'').trim();if(!/^[0-9a-f]{8}$/i.test(s))return null;return{c:'#'+s.slice(6,8)+s.slice(4,6)+s.slice(2,4),a:parseInt(s.slice(0,2),16)/255}};
+const kids=(el,tag)=>el?[...el.getElementsByTagName(tag)]:[];
+const k1=(el,tag)=>kids(el,tag)[0];
+const ktxt=(el,tag)=>{const x=k1(el,tag);return x?x.textContent.trim():''};
+const kcoords=s=>String(s||'').trim().split(/\s+/).map(t=>t.split(',').map(Number)).filter(a=>a.length>=2&&!isNaN(a[0])&&!isNaN(a[1])).map(a=>[a[1],a[0]]);
+const plain=h=>{if(!h)return'';const d=new DOMParser().parseFromString('<body>'+String(h).replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|tr|li)>/gi,'\n')+'</body>','text/html');return (d.body.textContent||'').replace(/\n{3,}/g,'\n\n').trim()};
+function kmlLayer(txt,fname){
+  const doc=new DOMParser().parseFromString(txt,'text/xml');if(doc.getElementsByTagName('parsererror').length)throw new Error('this file could not be read as KML');
+  const sty={};
+  kids(doc,'Style').forEach(s=>{const id=s.getAttribute('id');if(!id)return;const ls=k1(s,'LineStyle'),ps=k1(s,'PolyStyle'),is=k1(s,'IconStyle');
+    sty['#'+id]={line:kcol(ktxt(ls,'color')),w:parseFloat(ktxt(ls,'width'))||null,poly:kcol(ktxt(ps,'color')),fill:ktxt(ps,'fill')!=='0',outline:ktxt(ps,'outline')!=='0',icon:kcol(ktxt(is,'color'))}});
+  kids(doc,'StyleMap').forEach(m=>{const id=m.getAttribute('id');if(!id)return;const pr=kids(m,'Pair').find(p=>ktxt(p,'key')==='normal');const u=pr&&ktxt(pr,'styleUrl');if(u&&sty[u])sty['#'+id]=sty[u]});
+  const g=L.featureGroup();let count=0,skipped=0;const def='#ff6f00';
+  kids(doc,'Placemark').forEach(pm=>{
+    const nm=ktxt(pm,'name')||'Unnamed',url=ktxt(pm,'styleUrl'),inl=k1(pm,'Style');
+    let s=url&&sty[url.replace(/^.*#/,'#')]||{};if(inl){const ls=k1(inl,'LineStyle'),ps=k1(inl,'PolyStyle'),is=k1(inl,'IconStyle');s=Object.assign({},s,{line:kcol(ktxt(ls,'color'))||s.line,w:parseFloat(ktxt(ls,'width'))||s.w,poly:kcol(ktxt(ps,'color'))||s.poly,icon:kcol(ktxt(is,'color'))||s.icon})}
+    const ext=kids(pm,'Data').map(d=>[d.getAttribute('name'),ktxt(d,'value')]).concat(kids(pm,'SimpleData').map(d=>[d.getAttribute('name'),d.textContent.trim()])).filter(([a,b])=>a&&b).slice(0,25);
+    const desc=plain(ktxt(pm,'description')).slice(0,1500);
+    const pop=ll=>`<div class="kpop"><b>${esc(nm)}</b>${desc?'<div class="kd">'+esc(desc).replace(/\n/g,'<br>')+'</div>':''}${ext.length?'<table>'+ext.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')+'</table>':''}<div class="src">From your file ${esc(fname)}</div><button type="button" class="klook" data-ll="${ll.lat},${ll.lng}">Look up this spot</button></div>`;
+    const lc=(s.line&&s.line.c)||def,lw=s.w||3;
+    const add=l=>{l.bindPopup(()=>pop(l._kll||(l.getLatLng?l.getLatLng():l.getBounds().getCenter())),{maxWidth:300});l.on('click',e=>{l._kll=e.latlng});l.bindTooltip(esc(nm),{sticky:true});g.addLayer(l);count++};
+    const geo=el=>{const t=el.localName||el.nodeName.replace(/^.*:/,'');
+      if(t==='Point'){const c=kcoords(ktxt(el,'coordinates'));if(c[0])add(L.circleMarker(c[0],{radius:7,color:'#fff',weight:2,fillColor:(s.icon&&s.icon.c)||def,fillOpacity:1,bubblingMouseEvents:false}));else skipped++}
+      else if(t==='LineString'||t==='LinearRing'){const c=kcoords(ktxt(el,'coordinates'));if(c.length>1)add(L.polyline(c,{color:lc,weight:lw,opacity:s.line?Math.max(s.line.a,.5):1,bubblingMouseEvents:false}));else skipped++}
+      else if(t==='Polygon'){const ob=k1(el,'outerBoundaryIs'),rings=[kcoords(ktxt(ob,'coordinates'))].concat(kids(el,'innerBoundaryIs').map(ib=>kcoords(ktxt(ib,'coordinates')))).filter(r=>r.length>2);
+        if(rings.length)add(L.polygon(rings,{color:lc,weight:s.outline===false?0:Math.max(lw,1.5),fill:s.fill!==false,fillColor:(s.poly&&s.poly.c)||lc,fillOpacity:s.poly?Math.min(Math.max(s.poly.a,.1),.6):.25,bubblingMouseEvents:false}));else skipped++}
+      else if(t==='Track'){const c=kids(el,'gx:coord').concat(kids(el,'coord')).map(x=>x.textContent.trim().split(/\s+/).map(Number)).filter(a=>a.length>=2&&!isNaN(a[0])).map(a=>[a[1],a[0]]);if(c.length>1)add(L.polyline(c,{color:lc,weight:lw,bubblingMouseEvents:false}));else skipped++}
+      else if(t==='MultiGeometry'||t==='MultiTrack'){[...el.children].forEach(geo)}};
+    [...pm.children].forEach(ch=>{const t=ch.localName;if(['Point','LineString','LinearRing','Polygon','MultiGeometry','Track','MultiTrack'].includes(t))geo(ch)});
+  });
+  const extra=doc.getElementsByTagName('GroundOverlay').length+doc.getElementsByTagName('NetworkLink').length;
+  return{g,count,skipped,extra}}
+const kLabel=r=>`File: ${esc(r.name)} <span class="kc">(${r.count})</span>`;
+function kAttach(r,show){let k;try{k=kmlLayer(r.kml,r.name)}catch(e){return null}
+  r.count=k.count;KF.lay[r.id]=k.g;layersCtl.addOverlay(k.g,kLabel(r));if(show)k.g.addTo(map);return k}
+map.on('overlayadd overlayremove',e=>{const id=Object.keys(KF.lay).find(i=>KF.lay[i]===e.layer);if(!id)return;const r=KF.list.find(x=>x.id===id);if(r){r.on=e.type==='overlayadd';kPut(r);showFiles()}});
+map.on('popupopen',e=>{const b=e.popup.getElement()&&e.popup.getElement().querySelector('.klook');if(b)b.onclick=()=>{const [a,c]=b.dataset.ll.split(',').map(Number);map.closePopup();lookup(a,c)}});
+let kMsg='';
+async function kImport(file){if(!file)return;kMsg='Opening '+file.name+'…';showFiles();
+  try{if(file.size>40e6)throw new Error('that file is over 40 MB');const buf=await file.arrayBuffer(),b=new Uint8Array(buf,0,4);
+    const txt=(b[0]===0x50&&b[1]===0x4b)?await unzipKml(buf):new TextDecoder().decode(buf);
+    if(!/<kml[\s>]/i.test(txt.slice(0,5000))&&!/<Placemark/i.test(txt))throw new Error('this is not a KMZ or KML file');
+    const r={id:'f'+Date.now(),name:file.name.replace(/\.(kmz|kml)$/i,''),kml:txt,on:true,at:new Date().toLocaleDateString('en-CA')};
+    const k=kmlLayer(txt,r.name);if(!k.count)throw new Error('no points, lines or shapes found in it'+(k.extra?' (it only has image overlays or web links, which the app does not show)':''));
+    r.count=k.count;KF.lay[r.id]=k.g;layersCtl.addOverlay(k.g,kLabel(r));k.g.addTo(map);KF.list.unshift(r);
+    map.fitBounds(k.g.getBounds(),{padding:[30,30],maxZoom:15});
+    kMsg=`Added ${r.name}: ${k.count} item${k.count===1?'':'s'} on the map.`+(k.extra?' Image overlays and web links in the file are not shown.':'')+(k.skipped?` ${k.skipped} item${k.skipped===1?' had':'s had'} no usable location.`:'');
+    try{await kPut(r)}catch(e){}if(!KF.db)kMsg+=' This browser would not store it, so it will be gone when you close the app.';
+  }catch(e){kMsg='Could not open '+file.name+': '+e.message+'.'}
+  showFiles()}
+function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Remove '+r.name+' from this phone?'))return;const l=KF.lay[id];if(l){map.removeLayer(l);layersCtl.removeLayer(l);delete KF.lay[id]}
+  KF.list=KF.list.filter(x=>x.id!==id);kDel(id);kMsg='Removed '+r.name+'.';showFiles()}
+function kZoom(id){const l=KF.lay[id];if(!l)return;if(!map.hasLayer(l))l.addTo(map);map.fitBounds(l.getBounds(),{padding:[30,30],maxZoom:15})}
+const kPick=()=>$('kfile').click();
+function showFiles(){const el=$('files');if(!el)return;
+  el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+(KF.list.length?'<ul class="kl">'+KF.list.map(r=>`<li><b>${esc(r.name)}</b> <span class="src">${r.count} item${r.count===1?'':'s'} · added ${esc(r.at)} · ${r.on?'shown':'hidden'}</span><span class="kb"><button type="button" data-a="t" data-id="${r.id}">${r.on?'Hide':'Show'}</button><button type="button" data-a="z" data-id="${r.id}">Zoom to</button><button type="button" data-a="r" data-id="${r.id}">Remove</button></span></li>`).join('')+'</ul>':'<p class="src">None yet. Files you import stay on this device and are not uploaded anywhere.</p>')+
+   '<div class="acts"><button type="button" id="kimp">Import KMZ or KML</button></div>';
+  $('kimp').onclick=kPick;
+  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='z')kZoom(id);if(a==='r')kRemove(id);if(a==='t'){const l=KF.lay[id];if(l){map.hasLayer(l)?map.removeLayer(l):l.addTo(map)}}})}
+$('kfile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';kImport(f)};
+{const c=L.control({position:'topright'});c.onAdd=()=>{const b=L.DomUtil.create('button','kbtn');b.type='button';b.textContent='KMZ';b.title='Import a KMZ or KML file';b.setAttribute('aria-label','Import a KMZ or KML file');L.DomEvent.disableClickPropagation(b);b.onclick=kPick;return b};c.addTo(map)}
+kAll().then(a=>{a.sort((x,y)=>y.id.localeCompare(x.id));a.forEach(r=>{if(kAttach(r,r.on))KF.list.push(r)});showFiles()}).catch(()=>showFiles());
+
 showSaved();
 {const m=new URLSearchParams(location.search).get('at');const v=m&&m.split(',').map(Number);
  if(v&&v.length===2&&!isNaN(v[0])&&!isNaN(v[1])&&Math.abs(v[0])<=90&&Math.abs(v[1])<=180){map.setView(v,14);lookup(v[0],v[1])}}
