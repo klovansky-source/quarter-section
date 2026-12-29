@@ -306,32 +306,50 @@ $('f').onsubmit=async e=>{
 // nearest hospitals (OpenStreetMap via Overpass)
 const gdir=(o,d)=>'https://www.google.com/maps/dir/?api=1'+(o?'&origin='+o[0].toFixed(6)+','+o[1].toFixed(6):'')+'&destination='+d[0].toFixed(6)+','+d[1].toFixed(6);
 function hav(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
-async function hospitals(lat,lng){
-  const qy=`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`;
-  let j=null,err=null;
+async function overpass(qy){
+  let err=null;
   for(const host of ['https://overpass.kumi.systems','https://overpass-api.de','https://maps.mail.ru/osm/tools/overpass']){
-    try{const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+    try{const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
       const r=await fetch(host+'/api/interpreter?data='+encodeURIComponent(qy),{signal:c.signal});clearTimeout(t);
-      if(!r.ok)throw new Error('HTTP '+r.status);j=await r.json();break}catch(e){err=e}}
-  if(!j)throw err||new Error('no answer');
-  return (j.elements||[]).map(e=>{const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
-    return {name:t.name||'Hospital',lat:la,lng:lo,er:t.emergency||'',km:la?hav(lat,lng,la,lo):1e9}})
-   .filter(h=>h.lat&&h.er!=='no').sort((a,b)=>a.km-b.km);
+      if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}catch(e){err=e}}
+  throw err||new Error('no answer');
 }
-function fillHosp(lat,lng){const el=$('hosp');if(!el)return;
-  hospitals(lat,lng).then(hs=>{if(!last||last.lat!==lat||last.lng!==lng)return;
-    const er=hs.filter(h=>h.er==='yes'),pick=[...er.slice(0,2),...hs.filter(h=>h.er!=='yes').slice(0,1)].sort((a,b)=>a.km-b.km).slice(0,3);
-    last.hosp=pick[0]||null;last.hospER=er[0]||null;
-    el.innerHTML=pick.length?'<ul>'+pick.map(h=>`<li><b>${esc(h.name)}</b>, ${h.km.toFixed(1)} km straight line. ${h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'} <a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route from this spot</a></li>`).join('')+'</ul>':'None found within 200 km.';
-    el.insertAdjacentHTML('beforeend','<span class="src">OpenStreetMap contributors, read '+esc(today().replace(/\.$/,''))+'. Not an official Alberta Health Services list. Confirm the emergency department is open before you plan around it. In an emergency, call 911.</span>');
-  }).catch(e=>{el.innerHTML='<span class="err">The hospital lookup did not answer ('+esc(e.message)+'). Try again in a minute.</span>'})}
+async function medical(lat,lng){
+  const qy=`[out:json][timeout:25];(nwr["amenity"="hospital"](around:200000,${lat},${lng});nwr["amenity"~"^(clinic|doctors)$"](around:100000,${lat},${lng});nwr["healthcare"~"^(clinic|centre|doctor)$"](around:100000,${lat},${lng}););out center tags 400;`;
+  const j=await overpass(qy),seen=new Set();
+  return (j.elements||[]).map(e=>{const t=e.tags||{},la=e.lat??(e.center&&e.center.lat),lo=e.lon??(e.center&&e.center.lon);
+    const hosp=t.amenity==='hospital'||t.healthcare==='hospital';
+    return {name:t.name||(hosp?'Hospital':'Medical clinic'),lat:la,lng:lo,hosp,er:t.emergency||'',kind:hosp?'hospital':(t.amenity==='doctors'||t.healthcare==='doctor'?'doctor\'s office':t.healthcare==='centre'?'health centre':'clinic'),km:la?hav(lat,lng,la,lo):1e9}})
+   .filter(h=>h.lat&&h.er!=='no'&&!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind)).sort((a,b)=>a.km-b.km);
+}
+async function drive(a,b){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=false`,{signal:c.signal});clearTimeout(t);
+  const j=await r.json();const x=j.routes&&j.routes[0];return x?{km:x.distance/1000,min:x.duration/60}:null}catch(e){return null}}
+const dtxt=d=>d?`${d.km.toFixed(1)} km by road, about ${d.min<60?Math.round(d.min)+' min':Math.floor(d.min/60)+' h '+Math.round(d.min%60)+' min'}`:'road distance not available';
+function fillHosp(lat,lng){const el=$('hosp'),el2=$('med'),el3=$('hosp2');if(!el)return;
+  medical(lat,lng).then(async all=>{if(!last||last.lat!==lat||last.lng!==lng)return;
+    const H=all.filter(h=>h.hosp),ER=H.filter(h=>h.er==='yes'),hosp=ER[0]||H[0]||null;
+    const med=all.filter(h=>!h.hosp)[0]||null;
+    const [dh,dm]=await Promise.all([hosp?drive([lat,lng],[hosp.lat,hosp.lng]):null,med?drive([lat,lng],[med.lat,med.lng]):null]);
+    if(!last||last.lat!==lat||last.lng!==lng)return;
+    last.hospER=hosp?{...hosp,drive:dh}:null;last.med=med?{...med,drive:dm}:null;
+    const one=(h,d)=>`<b>${esc(h.name)}</b>${h.hosp?'':' ('+esc(h.kind)+')'}<br>${h.km.toFixed(1)} km straight line · ${dtxt(d)}${h.hosp?'<br>'+(h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'):''}<br><a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route from this spot</a>`;
+    el.innerHTML=hosp?one(hosp,dh):'None found within 200 km.';
+    if(el2)el2.innerHTML=med?one(med,dm):'None found within 100 km.';
+    const others=H.filter(h=>h!==hosp).slice(0,2);
+    if(el3)el3.innerHTML=others.length?'<ul>'+others.map(h=>`<li><b>${esc(h.name)}</b>, ${h.km.toFixed(1)} km straight line. ${h.er==='yes'?'Emergency department listed.':'Emergency department not listed.'} <a href="${gdir([lat,lng],[h.lat,h.lng])}" target="_blank" rel="noopener">Route</a></li>`).join('')+'</ul>':'None.';
+    const note='<span class="src">Places from OpenStreetMap contributors; road distance and time from the OSRM route service on OpenStreetMap roads. Read '+esc(today().replace(/\.$/,''))+'. Not an official Alberta Health Services list, and lease or winter roads may differ. Confirm the emergency department is open before you plan around it. In an emergency, call 911.</span>';
+    (el3||el).insertAdjacentHTML('beforeend',note);
+  }).catch(e=>{el.innerHTML='<span class="err">The hospital lookup did not answer ('+esc(e.message)+'). Try again in a minute.</span>';if(el2)el2.textContent='';if(el3)el3.textContent=''})}
 async function share(){if(!last)return;const x=last,p=[x.lat,x.lng];
   const t=[`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,x.mun?'County or MD: '+x.mun:'',
     'Map: https://www.google.com/maps/search/?api=1&query='+x.lat.toFixed(6)+','+x.lng.toFixed(6),
     'Directions to site: '+gdir(null,p),
-    x.hospER?`Nearest hospital with emergency listed: ${x.hospER.name}, ${x.hospER.km.toFixed(1)} km straight line`:'',
+    x.hospER?`Nearest hospital: ${x.hospER.name}${x.hospER.er==='yes'?' (emergency listed)':''}, ${x.hospER.km.toFixed(1)} km straight line, ${dtxt(x.hospER.drive)}`:'',
     x.hospER?'Route site to hospital: '+gdir(p,[x.hospER.lat,x.hospER.lng]):'',
-    x.hospER?'Confirm the emergency department is open. In an emergency call 911.':'',
+    x.med?`Nearest medical facility: ${x.med.name} (${x.med.kind}), ${x.med.km.toFixed(1)} km straight line, ${dtxt(x.med.drive)}`:'',
+    x.med?'Route site to medical facility: '+gdir(p,[x.med.lat,x.med.lng]):'',
+    (x.hospER||x.med)?'Confirm hours and services before you rely on them. In an emergency call 911.':'',
     'From Quarter Section, '+x.at].filter(Boolean).join('\n');
   try{if(navigator.share){await navigator.share({title:'Site directions: '+(x.qtr||x.lld),text:t});return}}catch(e){if(e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(t);$('share').textContent='Copied'}catch(e){$('share').textContent='Copy blocked'}}
@@ -390,7 +408,9 @@ async function lookup(lat,lng,acc){
     <div class="coords">${qtr?esc(lld)+' · ':''}${lat.toFixed(5)}, ${lng.toFixed(5)}${acc?' · GPS ±'+Math.round(acc)+' m':''}</div>
     <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="${gdir(null,[lat,lng])}">Directions here</a><button id="share" type="button">Share site directions</button></div>
     <div class="sec">Emergency</div>`+
-   line('Nearest hospitals','<span id="hosp">Looking up…</span>','')+
+   line('Nearest hospital','<span id="hosp">Looking up…</span>','')+
+   line('Nearest medical facility','<span id="med">Looking up…</span>','')+
+   line('Other hospitals','<span id="hosp2">Looking up…</span>','')+
    `<div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
@@ -412,7 +432,8 @@ function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.l
   'On reserve or settlement: '+((x.onRes.length||x.met.length)?[...x.onRes,...x.met].join('; '):'no'),
   'Reserves within 100 km: '+(x.res.length?x.res.map(r=>`${r.name} ${r.km.toFixed(1)} km ${r.dir}`).join('; '):'none'),
   'Hunting unit: '+(x.wmu||'none'),'Fishing zone: '+(x.fish||'none'),'Trapline area: '+(x.fur||'none'),
-  x.hospER?'Nearest hospital with emergency listed: '+x.hospER.name+', '+x.hospER.km.toFixed(1)+' km straight line (OpenStreetMap; confirm before use)':'',
+  x.hospER?'Nearest hospital: '+x.hospER.name+', '+x.hospER.km.toFixed(1)+' km straight line, '+dtxt(x.hospER.drive)+' (OpenStreetMap; confirm before use)':'',
+  x.med?'Nearest medical facility: '+x.med.name+' ('+x.med.kind+'), '+x.med.km.toFixed(1)+' km straight line, '+dtxt(x.med.drive):'',
   'Source: Government of Alberta map services, read '+x.at].filter(Boolean).join('\n')}
 async function copy(){try{await navigator.clipboard.writeText(text(last));$('copy').textContent='Copied'}catch(e){$('copy').textContent='Copy blocked'}}
 const KEY='ablookup.saved';
