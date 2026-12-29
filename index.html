@@ -72,6 +72,16 @@ ul{margin:4px 0 0;padding-left:18px}
 .hi{width:22px;height:22px;background:#fff;border:2px solid #c62828;color:#c62828;font:800 14px/18px Archivo,sans-serif;border-radius:4px;text-align:center}
 .hi.er{background:#c62828;color:#fff}
 .lgh{display:inline-block;width:14px;height:14px;font-size:10px;line-height:11px;border-width:1.5px;vertical-align:-2px;margin:0 2px}
+#pv{position:fixed;inset:0;z-index:3000;background:#fff;color:#111;overflow:auto;display:none}
+#pv.on{display:block}
+#pv .bar{position:sticky;top:0;display:flex;gap:8px;justify-content:flex-end;padding:8px 16px;background:#fff;border-bottom:1px solid #ccc;z-index:1000}
+#pv .bar button{background:#fff;color:#111;border-color:#111}#pv .bar button.pri{background:#c62828;border-color:#c62828;color:#fff;margin-right:auto}
+.pin{max-width:780px;margin:0 auto;padding:12px 16px 40px;font:15px/1.45 Archivo,system-ui,sans-serif}
+.pin h1{font-size:26px;margin:0 0 2px}.pin h2{font-size:17px;margin:20px 0 6px;border-bottom:3px solid #111;break-after:avoid}
+.pin .box{border:3px solid #c62828;padding:10px 14px;font-size:16px;margin-top:8px}.pin .big{font-size:22px;font-weight:800}
+.pin .pm{height:320px;border:1px solid #999;margin-top:6px;break-inside:avoid}.pin ol{padding-left:24px}.pin li{margin:4px 0}
+.pin .f{display:inline-block;min-width:260px;border-bottom:1px solid #777;min-height:1.2em}.pin .small{font-size:12.5px;color:#444}
+@media print{header,main,#em{display:none!important}body{display:block}#pv{position:static;display:block!important;overflow:visible}.np{display:none!important}.pin{max-width:none;padding:0}.pin .pm{height:270px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -92,6 +102,7 @@ ul{margin:4px 0 0;padding-left:18px}
  <ul id="saved"></ul>
 </section>
 </main>
+<div id="pv" role="dialog" aria-modal="true" aria-label="Printable emergency directions"><div class="bar np"><button id="pvp" class="pri" type="button">Print or save as PDF</button><button id="pvx" type="button">Close</button></div><div class="pin" id="pvin"></div></div>
 <div id="em" role="dialog" aria-modal="true" aria-labelledby="emh"><div class="bar"><h2 id="emh">Emergency</h2><button id="emx" type="button">Close</button></div><div class="in" id="emin"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -420,7 +431,7 @@ const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),mm=(a-d)*60,m=Math.floor
 async function mkDirs(lat,lng,h){const site=[lat,lng],hp=[h.lat,h.lng];
   const outR=await route(site,hp).catch(()=>null),inR=await route(hp,site).catch(()=>null);
   if(!outR&&!inR)return null;
-  return {h,outR,inR,outSteps:outR?stepsText(outR.steps,h.name):null,inSteps:inR?stepsText(inR.steps,'the site'):null,at:today()}}
+  return {h,outR,inR,outSteps:outR?stepsText(outR.steps,h.name):null,inSteps:inR?stepsText(inR.steps,'the site'):null,at:today().replace(/\.$/,'')}}
 let rline=null;
 function drawRoute(){if(rline){map.removeLayer(rline);rline=null}const D=last&&last.dirs;const g=D&&(D.outR||D.inR);if(!g)return;
   rline=L.polyline(g.geom.map(([x,y])=>[y,x]),{color:'#c62828',weight:4,opacity:.75,interactive:false}).addTo(map)}
@@ -462,34 +473,27 @@ function dirsText(){const x=last,D=x.dirs,h=D&&D.h;
 async function share(){if(!last)return;const t=dirsText(),b=$('share');
   try{if(navigator.share){await navigator.share({title:'Emergency directions: '+(last.qtr||last.lld),text:t});return}}catch(e){if(e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(t);if(b)b.textContent='Copied';const b2=$('emshare');if(b2)b2.textContent='Copied'}catch(e){if(b)b.textContent='Copy blocked'}}
-function printErp(){const x=last,D=x&&x.dirs;if(!D)return;const w=window.open('','_blank');if(!w){alert('Your browser blocked the new page. Allow pop-ups for this site, or use Share written directions.');return}
-  const h=D.h,J=JSON.stringify({g:(D.outR||D.inR).geom,s:[x.lat,x.lng],h:[h.lat,h.lng]}).replace(/</g,'\\u003c');
+let pvMaps=[];
+function printErp(){const x=last,D=x&&x.dirs;if(!D)return;const h=D.h,g=(D.outR||D.inR).geom.map(([lo,la])=>[la,lo]);
   const ol=st=>'<ol>'+st.map(s=>'<li>'+esc(stepLine(s))+'</li>').join('')+'</ol>';
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emergency directions ${esc(x.qtr||x.lld)}</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<style>body{font:15px/1.45 system-ui,sans-serif;margin:20px auto;max-width:780px;padding:0 16px;color:#111;background:#fff}h1{font-size:26px;margin:0 0 2px}h2{font-size:17px;margin:22px 0 6px;border-bottom:3px solid #111;break-after:avoid}
-.box{border:3px solid #c62828;padding:10px 14px;font-size:16px;margin-top:8px}.big{font-size:22px;font-weight:800}.m{height:330px;border:1px solid #999;margin-top:6px}ol{padding-left:24px}li{margin:4px 0}
-.f{display:inline-block;min-width:260px;border-bottom:1px solid #777}.np{margin:0 0 14px;display:flex;gap:8px}.np button{font:600 15px system-ui;min-height:44px;padding:0 16px;border:2px solid #111;border-radius:6px;background:#c62828;color:#fff;border-color:#c62828}
-.small{font-size:12.5px;color:#444}.lbl{font-weight:700;background:#fff;border:1px solid #111}@media print{.np{display:none}body{margin:0;max-width:none}.m{height:280px}}</style></head><body>
-<div class="np"><button onclick="print()">Print or save as PDF</button></div>
-<h1>Emergency directions</h1><div>Call 911 first. Read this location to the dispatcher.</div>
+  $('pvin').innerHTML=`<h1>Emergency directions</h1><div>Call 911 first. Read this location to the dispatcher.</div>
 <div class="box"><div class="big">${esc(x.qtr||x.lld)}</div>${x.qtr?esc(x.lld)+'<br>':''}GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} &nbsp; (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})${x.mun?'<br>'+esc(x.mun):''}${nearRoad(D)?'<br>'+esc(nearRoad(D)):''}</div>
-<p>Site or job name: <span class="f" contenteditable="true">&nbsp;</span><br>Site contact and phone: <span class="f" contenteditable="true">&nbsp;</span><br>Muster point: <span class="f" contenteditable="true">&nbsp;</span></p>
+<p>Site or job name: <span class="f" contenteditable="true"></span><br>Site contact and phone: <span class="f" contenteditable="true"></span><br>Muster point: <span class="f" contenteditable="true"></span></p>
 <h2>Nearest hospital</h2><div><b>${esc(h.name)}</b>${h.er==='yes'?', emergency department listed':', emergency department not listed'}<br>${h.km.toFixed(1)} km straight line${D.outR?' · '+dtxt(D.outR):''}${h.addr?'<br>'+esc(h.addr):''}${h.phone?'<br>Phone '+esc(h.phone):''}</div>
-<h2>Route map</h2><div id="m1" class="m"></div>
-<h2>Site close-up</h2><div id="m2" class="m"></div>
+<h2>Route map</h2><div id="pvm1" class="pm"></div>
+<h2>Site close-up</h2><div id="pvm2" class="pm"></div>
 ${D.inSteps?`<h2>To the site from ${esc(h.name)} (for responders) · ${dtxt(D.inR)}</h2>${ol(D.inSteps)}<p>${esc(snapNote(D.inR.wp[1]))}</p>`:''}
 ${D.outSteps?`<h2>From the site to ${esc(h.name)} · ${dtxt(D.outR)}</h2><p>${esc(snapNote(D.outR.wp[0]))}</p>${ol(D.outSteps)}`:''}
-<p class="small">Site from Government of Alberta map services. Hospital from OpenStreetMap contributors; route from the OSRM route service on OpenStreetMap roads; maps &copy; OpenStreetMap contributors and imagery &copy; Esri. Read ${esc(D.at)}. Not an official Alberta Health Services list. Drive and check this route, and confirm the hospital's emergency department, before relying on it in an emergency response plan. Made with Quarter Section.</p>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>
-<script>const D=${J};const pts=D.g.map(c=>[c[1],c[0]]);
-function mk(id,tiles,att,fit){const m=L.map(id,{zoomControl:false});L.tileLayer(tiles,{maxZoom:18,attribution:att}).addTo(m);const pl=L.polyline(pts,{color:'#c62828',weight:5}).addTo(m);
-L.circleMarker(D.s,{radius:9,color:'#fff',weight:3,fillColor:'#e4002b',fillOpacity:1}).addTo(m).bindTooltip('Site',{permanent:true,direction:'right',className:'lbl'});
-L.circleMarker(D.h,{radius:9,color:'#fff',weight:3,fillColor:'#1565c0',fillOpacity:1}).addTo(m).bindTooltip('Hospital',{permanent:true,direction:'right',className:'lbl'});
-if(fit)m.fitBounds(pl.getBounds(),{padding:[24,24]});else m.setView(D.s,15)}
-mk('m1','https://tile.openstreetmap.org/{z}/{x}/{y}.png','&copy; OpenStreetMap contributors',true);
-mk('m2','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','Imagery &copy; Esri',false);<\/script>
-</body></html>`);w.document.close()}
+<p class="small">Site from Government of Alberta map services. Hospital from OpenStreetMap contributors; route from the OSRM route service on OpenStreetMap roads; maps &copy; OpenStreetMap contributors, imagery &copy; Esri. Read ${esc(D.at)}. Not an official Alberta Health Services list. Drive and check this route, and confirm the hospital's emergency department, before relying on it in an emergency response plan. Made with Quarter Section.</p>`;
+  $('pv').classList.add('on');$('pv').scrollTop=0;
+  pvMaps.forEach(m=>m.remove());pvMaps=[];
+  const mk=(id,layer,fit)=>{const m=L.map(id,{zoomControl:false,attributionControl:true});layer.addTo(m);const pl=L.polyline(g,{color:'#c62828',weight:5}).addTo(m);
+    L.circleMarker([x.lat,x.lng],{radius:9,color:'#fff',weight:3,fillColor:'#e4002b',fillOpacity:1}).addTo(m).bindTooltip('Site',{permanent:true,direction:'right',className:'lbl'});
+    L.circleMarker([h.lat,h.lng],{radius:9,color:'#fff',weight:3,fillColor:'#1565c0',fillOpacity:1}).addTo(m).bindTooltip('Hospital',{permanent:true,direction:'right',className:'lbl'});
+    if(fit)m.fitBounds(pl.getBounds(),{padding:[24,24]});else m.setView([x.lat,x.lng],15);pvMaps.push(m)};
+  setTimeout(()=>{mk('pvm1',L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}),true);
+    mk('pvm2',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imagery &copy; Esri'}),false)},50)}
+function closePv(){$('pv').classList.remove('on');pvMaps.forEach(m=>m.remove());pvMaps=[]}
 
 // the emergency panel
 let emFinding=false;
@@ -523,8 +527,8 @@ function bindEm(){const on=(id,f)=>{const b=$(id);if(b)b.onclick=f};
   on('emgps',emGps);on('emshare',share);on('emprint',printErp);
   on('emcopy',async()=>{const x=last;const t=[x.qtr||x.lld,x.qtr?x.lld:null,`GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,`${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}`,x.mun||null,x.dirs?nearRoad(x.dirs)||null:null].filter(Boolean).join('\n');
     try{await navigator.clipboard.writeText(t);$('emcopy').textContent='Copied'}catch(e){$('emcopy').textContent='Copy blocked'}})}
-$('emb').onclick=openEm;$('emx').onclick=closeEm;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('em').classList.contains('on'))closeEm()});
+$('emb').onclick=openEm;$('emx').onclick=closeEm;$('pvx').onclick=closePv;$('pvp').onclick=()=>window.print();
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('pv').classList.contains('on'))closePv();else if($('em').classList.contains('on'))closeEm()});
 
 
 
