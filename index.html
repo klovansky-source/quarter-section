@@ -51,6 +51,8 @@ ul{margin:4px 0 0;padding-left:18px}
 .leaflet-control-layers-overlays label{margin:4px 0}
 .lbl{background:rgba(255,255,255,.75);border:0;box-shadow:none;padding:0 3px;font-weight:600;font-size:11px;color:#222}
 .lbl:before{display:none}
+.aer{font-size:12.5px;line-height:1.35;max-height:240px;overflow:auto}.aer .it{padding:4px 0;border-bottom:1px solid #ddd}.aer .it:last-of-type{border-bottom:0}.aer span{color:#555}.aer .src{font-size:11px;color:#666;margin-top:4px}
+.aertip{max-width:300px;white-space:normal;padding:6px 8px}
 .hint{display:none;background:#fff;border:2px solid #111;padding:4px 8px;font-weight:600;max-width:220px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -179,12 +181,56 @@ map.on('overlayadd overlayremove',()=>{saveLayers();hint()});
 const hintBox=L.control({position:'bottomleft'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';return d};hintBox.addTo(map);
 function hint(){const d=document.getElementById('hint');if(!d)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));d.textContent=need.length?'Zoom in to see: '+need.join(', '):'';d.style.display=need.length?'block':'none'}
 map.on('zoomend',hint);
+
+// who holds a well, pipeline or facility: Alberta Energy map service identify
+const OVK={};OV.forEach(([k,,l])=>OVK[k]=l);
+const AER_ID={wells:3,pipe:10,fac:11};
+function jsonp(u){return new Promise((res,rej)=>{const cb='qs'+Date.now()+Math.floor(Math.random()*1e6),sc=document.createElement('script');
+  const done=()=>{delete window[cb];sc.remove();clearTimeout(t)};const t=setTimeout(()=>{done();rej(new Error('no answer'))},10000);
+  window[cb]=d=>{done();res(d)};sc.onerror=()=>{done();rej(new Error('no answer'))};sc.src=u+'&callback='+cb;document.head.appendChild(sc)})}
+let aerCors=true;
+function getJSON(u){if(!aerCors)return jsonp(u);return fetch(u).then(r=>r.json()).catch(()=>{aerCors=false;return jsonp(u)})}
+function aerIdentify(ll,tol){
+  const on=Object.entries(AER_ID).filter(([k])=>map.hasLayer(OVK[k])).map(([,v])=>v);
+  if(!on.length||map.getZoom()<11)return Promise.resolve([]);
+  const b=map.getBounds(),sz=map.getSize();
+  const u=AER+'/identify?'+new URLSearchParams({geometry:ll.lng+','+ll.lat,geometryType:'esriGeometryPoint',sr:4326,layers:'all:'+on.join(','),tolerance:tol,mapExtent:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),imageDisplay:sz.x+','+sz.y+',96',returnGeometry:false,f:'json'});
+  return getJSON(u).then(j=>j.results||[]).catch(()=>null);
+}
+const ymd=v=>{v=String(v||'').trim();if(/^\d{8}$/.test(v))return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6);return v&&v!=='0'?v:''};
+const blank=v=>{v=String(v??'').trim();return v&&v!=='0'?v:''};
+function aerItem(r){const a=r.attributes||{},rows=[];let kind,title;
+  const add=(k,v)=>{v=blank(v);if(v)rows.push([k,v])};
+  if(r.layerId===10){kind='Pipeline';title='Licence '+(blank(a['Licence Number GF'])||blank(a['Original Approval Number']));
+    add('Licensee',a['Company Name']);add('Status',a['Pipeline Status']);add('Carries',a['Substance Code 1']);
+    const od=blank(a['Pipe Outside Diameter']);if(od)add('Pipe',od+' mm OD'+(blank(a['Pipe Material Code'])?', '+a['Pipe Material Code']:''));add('Licence approved',ymd(a['Licence Approval Date']))}
+  else if(r.layerId===3){kind='Well';title=blank(a.WELL_NAME)||blank(a.FMT_UWI);
+    add('Licensee (operator on record)',a.OPERATOR_NAME);add('UWI',a.FMT_UWI);add('Status',a.WELL_STATUS);add('Drilled',a.FINAL_DRILL_DATE)}
+  else{kind='Facility';title=blank(a['Facility Name'])||blank(a['Facility Code']);
+    add('Operator on record',a['Operator Name']);add('Facility code',a['Facility Code']);add('Type',a['Facility Description']);
+    if(a['Rescind Flag']==='Y')add('Rescinded',a['Rescind Flag Date'])}
+  return {kind,title,rows,key:r.layerId+':'+title}}
+function aerHtml(res,max){const seen=new Set(),items=[];for(const r of res){const it=aerItem(r);if(seen.has(it.key))continue;seen.add(it.key);items.push(it);if(items.length>=max)break}
+  if(!items.length)return '';
+  const more=res.length>items.length?`<div class="src">${res.length-items.length} more nearby. Zoom in further to pick one out.</div>`:'';
+  return '<div class="aer">'+items.map(it=>`<div class="it"><b>${esc(it.kind)}: ${esc(it.title)}</b>${it.rows.map(([k,v])=>`<div><span>${esc(k)}:</span> ${esc(v)}</div>`).join('')}</div>`).join('')+more+
+    `<div class="src">Alberta Energy map service (Alberta Energy Regulator records), read ${esc(today().replace(/\.$/,''))}. This is the licensee the regulator lists, not land title or a line locate.</div></div>`}
+// tap (phone) or click: popup with what is under your finger
+function aerPopup(ll){aerIdentify(ll,12).then(res=>{if(res===null){L.popup({maxWidth:280}).setLatLng(ll).setContent('<div class="aer">The Alberta Energy map service did not answer. Try again in a minute.</div>').openOn(map);return}
+  const h=aerHtml(res,4);if(h)L.popup({maxWidth:300,autoPanPaddingTopLeft:[10,70]}).setLatLng(ll).setContent(h).openOn(map)})}
+// hover on a computer
+if(window.matchMedia&&matchMedia('(hover: hover) and (pointer: fine)').matches){
+  let ht=null,hseq=0;const tip=L.tooltip({direction:'top',offset:[0,-10],className:'aertip',opacity:1});
+  map.on('mousemove',e=>{clearTimeout(ht);const seq=++hseq;if(map.hasLayer(tip))map.removeLayer(tip);
+    ht=setTimeout(()=>aerIdentify(e.latlng,6).then(res=>{if(seq!==hseq||!res||!res.length)return;tip.setLatLng(e.latlng).setContent(aerHtml(res,2)).addTo(map)}),450)});
+  map.on('mouseout movestart',()=>{clearTimeout(ht);hseq++;if(map.hasLayer(tip))map.removeLayer(tip)});
+}
 let pin=null,box=null;
 
 function setPin(lat,lng){
   if(pin)pin.setLatLng([lat,lng]);else pin=L.circleMarker([lat,lng],{radius:9,color:'#fff',weight:3,fillColor:'#e4002b',fillOpacity:1}).addTo(map);
 }
-map.on('click',e=>{if(box){map.removeLayer(box);box=null}lookup(e.latlng.lat,e.latlng.lng)});
+map.on('click',e=>{if(box){map.removeLayer(box);box=null}lookup(e.latlng.lat,e.latlng.lng);aerPopup(e.latlng)});
 
 $('gps').onclick=()=>{
   if(!navigator.geolocation){status('This browser has no location service.');return}
@@ -288,7 +334,7 @@ async function lookup(lat,lng,acc){
    line('Fishing zone',bad(r.fish)?errTxt(r.fish):(fish?'Fish Management Zone '+esc(last.fish)+' <span class="src">Check the Alberta sportfishing regulations for this zone and the water body.</span>':'Not in a fish management zone'),S.fish)+
    `<div class="sec f">Field preview</div>`+
    line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
-   line('Wells and pipelines','On the map: open the layers button and turn on Wells, Pipelines or Facilities, then zoom in close. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
+   line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
     <div class="sec">Saved spots</div><ul id="saved"></ul>`;
   $('copy').onclick=copy;$('save').onclick=save;showSaved();
