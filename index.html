@@ -55,7 +55,7 @@ ul{margin:4px 0 0;padding-left:18px}
 .aer{font-size:12.5px;line-height:1.35;max-height:240px;overflow:auto}.aer .it{padding:4px 0;border-bottom:1px solid #ddd}.aer .it:last-of-type{border-bottom:0}.aer span{color:#555}.aer .src{font-size:11px;color:#666;margin-top:4px}
 .aertip{max-width:300px;white-space:normal;padding:6px 8px}
 .qlbl{background:#ffb300;color:#111;font-size:12px}
-.hint{display:none;background:#fff;border:2px solid #111;padding:4px 8px;font-weight:600;max-width:220px}
+.hint{display:none;background:#fff;color:#111;border:2px solid #111;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;max-width:200px;cursor:pointer}
 #emb{background:var(--red);border-color:var(--red);color:#fff;font-weight:800;min-height:40px;padding:0 16px;font-size:16px}
 #em{position:fixed;inset:0;z-index:2000;background:var(--bg);overflow:auto;display:none}
 #em.on{display:block}
@@ -255,8 +255,11 @@ let onSet=new Set();try{onSet=new Set(JSON.parse(localStorage.getItem(LKEY)||'[]
 OV.forEach(([k,,l])=>{if(onSet.has(k))l.addTo(map)});
 const saveLayers=()=>localStorage.setItem(LKEY,JSON.stringify(OV.filter(([,,l])=>map.hasLayer(l)).map(([k])=>k)));
 map.on('overlayadd overlayremove',()=>{saveLayers();hint()});
-const hintBox=L.control({position:'bottomleft'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';return d};hintBox.addTo(map);
-function hint(){const d=document.getElementById('hint');if(!d)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));d.textContent=need.length?'Zoom in to see: '+need.join(', '):'';d.style.display=need.length?'block':'none'}
+const hintBox=L.control({position:'bottomleft'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';d.title='Tap to hide';d.onclick=e=>{e.stopPropagation();d.style.display='none'};L.DomEvent.disableClickPropagation(d);return d};hintBox.addTo(map);
+let hintT=null,hintLast='';
+function hint(){const d=document.getElementById('hint');if(!d)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));
+  const t=need.length?'Zoom in to see: '+need.join(', '):'';if(t===hintLast)return;hintLast=t;d.textContent=t;d.style.display=t?'block':'none';
+  clearTimeout(hintT);if(t)hintT=setTimeout(()=>{d.style.display='none'},5000)}
 map.on('zoomend',hint);
 
 // who holds a well, pipeline or facility: Alberta Energy map service identify
