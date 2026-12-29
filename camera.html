@@ -9,6 +9,7 @@
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0;background:#000;color:#f1f1f1;font:16px/1.4 system-ui,-apple-system,Roboto,Arial,sans-serif;overflow:hidden}
 body{display:flex;flex-direction:column;height:100dvh}
 button,.btn{font:600 15px system-ui,-apple-system,Roboto,Arial,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:2px solid #fff;background:#000;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
@@ -67,7 +68,7 @@ input,select{font:16px system-ui,-apple-system,Roboto,Arial,sans-serif;padding:9
 <header><a class="btn" href="index.html" aria-label="Back to the Quarter Section map">Map</a><h1>Quarter <span>Section</span> Camera</h1><button type="button" id="setb">Setup</button></header>
 <div id="stage">
  <div id="vf" hidden><video id="vid" playsinline muted autoplay></video><canvas id="ov"></canvas><div id="flash"></div></div>
- <div id="start"><strong>GPS photo camera</strong><p>Each photo gets your bearing, coordinates, accuracy, elevation, logo, label, job number and time burned on. Photos stay on this phone until you save or share them.</p><button class="pri" type="button" id="go">Start camera</button><p class="small">Allow camera, location and motion when asked.</p><div class="acts" id="alt" hidden><button type="button" id="altCam">Use the phone camera app</button><button type="button" id="altOld">Stamp a saved photo</button></div></div>
+ <div id="start"><strong>GPS photo camera</strong><p>Each photo gets your bearing, coordinates, accuracy, elevation, logo, label, job number and time burned on. Photos stay on this phone until you save or share them.</p><button class="pri" type="button" id="go">Start camera</button><p class="small">Allow camera, location and motion when asked.</p><div class="acts" id="alt"><button type="button" id="altCam">Use the phone camera app</button><button type="button" id="altOld">Stamp a saved photo</button></div></div>
  <button type="button" id="compassbtn">Turn on compass</button>
  <div id="stat" aria-live="polite"></div>
 </div>
@@ -281,7 +282,7 @@ async function startCam(){
     $('start').querySelector('p').textContent=e2&&e2.name==='NotAllowedError'?'Camera is blocked. Allow the camera for this page in your browser settings, then tap Start camera again, or use the phone camera app below.':'The live camera could not start here. You can still take photos with the phone camera app, and this page stamps them.';
     $('alt').hidden=false;noLive=true;$('shoot').disabled=false;return}}
   const v=$('vid');v.srcObject=stream;try{await v.play()}catch(e){}
-  noLive=false;$('alt').hidden=true;$('start').style.display='none';$('vf').hidden=false;$('shoot').disabled=false;fit();loop()}
+  noLive=false;$('start').style.display='none';$('vf').hidden=false;$('shoot').disabled=false;fit();loop()}
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cancelAnimationFrame(raf)}
 function fit(){const v=$('vid'),st=$('stage');const vw=v.videoWidth||4,vh=v.videoHeight||3,W=st.clientWidth,H=st.clientHeight;const k=Math.min(W/vw,H/vh);
   const w=Math.floor(vw*k),h=Math.floor(vh*k);$('vf').style.width=w+'px';$('vf').style.height=h+'px';
