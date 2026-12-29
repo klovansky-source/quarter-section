@@ -40,6 +40,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-of
 .sec.f{color:var(--red)}.sec.f::after{border-color:var(--red)}
 ul{margin:4px 0 0;padding-left:18px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.acts a.btn{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);display:inline-flex;align-items:center;text-decoration:none}
 .note{font-size:14px;color:var(--mut);margin-top:18px}
 .err{color:var(--red)}
 .empty{padding:24px 0;color:var(--mut)}
@@ -53,6 +54,7 @@ ul{margin:4px 0 0;padding-left:18px}
 .lbl:before{display:none}
 .aer{font-size:12.5px;line-height:1.35;max-height:240px;overflow:auto}.aer .it{padding:4px 0;border-bottom:1px solid #ddd}.aer .it:last-of-type{border-bottom:0}.aer span{color:#555}.aer .src{font-size:11px;color:#666;margin-top:4px}
 .aertip{max-width:300px;white-space:normal;padding:6px 8px}
+.qlbl{background:#ffb300;color:#111;font-size:12px}
 .hint{display:none;background:#fff;border:2px solid #111;padding:4px 8px;font-weight:600;max-width:220px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -85,6 +87,9 @@ const L_WMU='/mimas/rest/services/boundaries/fishwild_wildlife_mgmt_unit_public/
 const L_FUR='/titan/rest/services/boundaries/registered_fur_managment/MapServer/0';
 const L_FISH='/titan/rest/services/fisheries/fisheries_regulations/MapServer/';
 const AER='https://gis.energy.gov.ab.ca/arcgis/rest/services/Geoview/ERCB_Ext_PROD/MapServer';
+const ATS='https://gis.energy.gov.ab.ca/arcgis/rest/services/MapServices/ATS_Grid/MapServer';
+const QN={1:'SE',2:'SW',3:'NW',4:'NE'},QC={SE:1,SW:2,NW:3,NE:4};
+const rings=g=>g.rings.map(r=>r.map(([x,y])=>[y,x]));
 const TCOL={'4':'#2e7d32','6':'#e65100','7':'#1565c0','8':'#6a1b9a','10':'#c2185b'};
 const tcol=n=>{const m=String(n||'').match(/(\d+)/);return (m&&TCOL[m[1]])||'#8d6e00'};
 const FCOL={ES:'#00838f',PP:'#ef6c00',NB:'#283593'};
@@ -160,6 +165,22 @@ const Vec=L.Layer.extend({
     fetch(u).then(r=>r.json()).then(j=>{if(seq!==this._seq||!j.features)return;this._g.clearLayers();this._g.addData(j);if(this.o.labels)this._label()}).catch(()=>{})},
   _label(){this._g.eachLayer(l=>{const t=this.o.labels(l.feature.properties);if(t)l.bindTooltip(t,{permanent:true,direction:'center',className:'lbl'})})}
 });
+// outlines from the Alberta Energy ATS grid service, fetched for the current view
+const EVec=L.Layer.extend({
+  initialize(url,fields,where,style,o={}){this.url=url;this.fields=fields;this.where=where;this.style=style;this.o=o},
+  onAdd(m){this._m=m;this._g=L.featureGroup().addTo(m);this._f=()=>this._draw();m.on('moveend',this._f);setTimeout(this._f,0)},
+  onRemove(m){m.off('moveend',this._f);m.removeLayer(this._g);this._seq=(this._seq||0)+1;hint()},
+  _draw(){const m=this._m;if(!m||!m.hasLayer(this))return;const seq=this._seq=(this._seq||0)+1;
+    if(m.getZoom()<this.o.minZoom){this._g.clearLayers();hint();return}hint();
+    const b=m.getBounds(),off=(b.getEast()-b.getWest())/m.getSize().x;
+    const u=this.url+'/query?'+new URLSearchParams({where:this.where,geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:this.fields,returnGeometry:true,outSR:4326,maxAllowableOffset:(off/2).toFixed(7),geometryPrecision:6,f:'json'});
+    getJSON(u).then(j=>{if(seq!==this._seq||!j||!j.features)return;this._g.clearLayers();
+      const lab=this.o.labels&&m.getZoom()>=(this.o.labelZoom||0);
+      for(const f of j.features){if(!f.geometry||!f.geometry.rings)continue;
+        const p=L.polygon(rings(f.geometry),{...this.style,interactive:false});
+        if(lab){const t=this.o.labels(f.attributes);if(t)p.bindTooltip(t,{permanent:true,direction:'center',className:'lbl'})}
+        this._g.addLayer(p)}}).catch(()=>{})}
+});
 const sw=c=>`<i class="sw" style="background:${c}"></i>`;
 const OV=[
   ['treaty','Treaty areas '+['4','6','7','8','10'].map(n=>sw(TCOL[n])+n).join(' '),new Vec(L_IND+'2','TREATY_NAME',f=>({color:tcol(f.properties.TREATY_NAME),weight:1.5,fillColor:tcol(f.properties.TREATY_NAME),fillOpacity:.18}),{labels:p=>p.TREATY_NAME})],
@@ -169,7 +190,9 @@ const OV=[
   ['res','Reserves and Métis Settlements',new Exp(GEO+L_IND.slice(0,-1),'0,1')],
   ['wells','Wells (zoom in)',new Exp(AER,'3,9',{opacity:.9,minZoom:11})],
   ['pipe','Pipelines (zoom in)',new Exp(AER,'10',{opacity:.9,minZoom:11})],
-  ['fac','Oil and gas facilities (zoom in)',new Exp(AER,'11',{opacity:.9,minZoom:11})]
+  ['fac','Oil and gas facilities (zoom in)',new Exp(AER,'11',{opacity:.9,minZoom:11})],
+  ['qtr','Quarter sections (zoom in)',new EVec(ATS+'/3','t18880Section,t18880QuarterSection','1=1',{color:'#111',weight:1.2,fill:false},{minZoom:12,labelZoom:14,labels:a=>QN[a.t18880QuarterSection]?QN[a.t18880QuarterSection]+' '+a.t18880Section:''})],
+  ['ra','Road allowances, original survey (zoom in)',new EVec(ATS+'/6','t18880RoadAllowance',"t18880RoadAllowance LIKE 'R%'",{color:'#6d4c41',weight:.6,fillColor:'#a1887f',fillOpacity:.5},{minZoom:13})]
 ];
 const LKEY='qs.layers';
 const ovs={};OV.forEach(([k,label,l])=>ovs[label]=l);
@@ -225,7 +248,16 @@ if(window.matchMedia&&matchMedia('(hover: hover) and (pointer: fine)').matches){
     ht=setTimeout(()=>aerIdentify(e.latlng,6).then(res=>{if(seq!==hseq||!res||!res.length)return;tip.setLatLng(e.latlng).setContent(aerHtml(res,2)).addTo(map)}),450)});
   map.on('mouseout movestart click',()=>{clearTimeout(ht);hseq++;if(map.hasLayer(tip))map.removeLayer(tip)});
 }
-let pin=null,box=null;
+let pin=null,box=null,qbox=null,qseq=0;
+function showQuarter(a){
+  const seq=++qseq;if(qbox){map.removeLayer(qbox);qbox=null}
+  if(!a||!QC[a.QTR])return;
+  const label=`${a.QTR} ${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`;
+  const draw=ll=>{if(seq!==qseq)return;qbox=L.polygon(ll,{color:'#ff8f00',weight:3,fillColor:'#ffd54f',fillOpacity:.22,interactive:false}).addTo(map);qbox.bindTooltip(label,{permanent:true,direction:'center',className:'lbl qlbl'})};
+  const u=ATS+'/3/query?'+new URLSearchParams({where:`t18880Meridian=${a.MER} AND t18880Range=${a.RGE} AND t18880Township=${a.TWP} AND t18880Section=${a.SEC} AND t18880QuarterSection=${QC[a.QTR]}`,outFields:'OBJECTID',returnGeometry:true,outSR:4326,f:'json'});
+  getJSON(u).then(j=>{const f=j&&j.features&&j.features[0];if(!f||!f.geometry||!f.geometry.rings)throw new Error('none');draw(rings(f.geometry))})
+   .catch(()=>q(L_LSD,{where:`MER=${a.MER} AND RGE=${a.RGE} AND TWP=${a.TWP} AND SEC=${a.SEC} AND QTR='${a.QTR}'`,returnExtentOnly:true,outSR:4326}).then(j=>{const x=j.extent;if(x&&x.xmin!=null&&!isNaN(x.xmin))draw([[x.ymin,x.xmin],[x.ymin,x.xmax],[x.ymax,x.xmax],[x.ymax,x.xmin]])}).catch(()=>{}))
+}
 
 function setPin(lat,lng){
   if(pin)pin.setLatLng([lat,lng]);else pin=L.circleMarker([lat,lng],{radius:9,color:'#fff',weight:3,fillColor:'#e4002b',fillOpacity:1}).addTo(map);
@@ -296,7 +328,7 @@ async function lookup(lat,lng,acc){
 
   // land description
   let lld='Outside the Alberta Township System',qtr='';
-  if(!bad(r.lsd)&&r.lsd[0]){const a=r.lsd[0].attributes;lld=`LSD ${a.LSD}-${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`;qtr=`${a.QTR} ${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`}
+  if(!bad(r.lsd)&&r.lsd[0]){const a=r.lsd[0].attributes;lld=`LSD ${a.LSD}-${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`;qtr=`${a.QTR} ${a.SEC}-${a.TWP}-${a.RGE} W${a.MER}`;showQuarter(a)}else showQuarter(null);
   // municipality
   const mun=bad(r.mun)?null:r.mun[0];
   const munTxt=mun?esc(mun.name)+' <span class="src">'+MUNS.find(m=>m[0]===mun.id)[2]+'</span>':'Not in a rural municipality. The pin may be inside a town, city or village, or on Métis Settlement or reserve land.';
@@ -321,9 +353,9 @@ async function lookup(lat,lng,acc){
   last={lat,lng,lld,qtr,mun:mun?mun.name:'',tre:tre?tre.join(', '):'',met,onRes:onRes.map(x=>x.name),res:resList,wmu:wmu?`WMU ${+wmu.attributes.WMUNIT_CODE} ${wmu.attributes.WMUNIT_NAME}`:'',fur:fur?`RFMA ${fur.attributes.RFMA_NAME}`:'',fish:fish?fish.attributes.FISHUNIT_NAME:'',at:today()};
 
   rep.innerHTML=
-   `<div class="lld">${esc(lld)}</div>
-    <div class="coords">${esc(qtr)}${qtr?' · ':''}${lat.toFixed(5)}, ${lng.toFixed(5)}${acc?' · GPS ±'+Math.round(acc)+' m':''}</div>
-    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button></div>
+   `<div class="lld">${esc(qtr||lld)}</div>
+    <div class="coords">${qtr?esc(lld)+' · ':''}${lat.toFixed(5)}, ${lng.toFixed(5)}${acc?' · GPS ±'+Math.round(acc)+' m':''}</div>
+    <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}">Directions</a></div>
     <div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
