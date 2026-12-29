@@ -82,6 +82,10 @@ ul{margin:4px 0 0;padding-left:18px}
 .pin .pm{height:320px;border:1px solid #999;margin-top:6px;break-inside:avoid}.pin ol{padding-left:24px}.pin li{margin:4px 0}
 .pin .f{display:inline-block;min-width:260px;border-bottom:1px solid #777;min-height:1.2em}.pin .small{font-size:12.5px;color:#444}
 @media print{header,main,#em{display:none!important}body{display:block}#pv{position:static;display:block!important;overflow:visible}.np{display:none!important}.pin{max-width:none;padding:0}.pin .pm{height:270px}}
+.leaflet-top.leaflet-right{z-index:1100}
+.leaflet-control-layers-expanded{max-width:calc(100vw - 24px)}
+.leaflet-control-layers-expanded .leaflet-control-layers-list{overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:600px){.leaflet-control-layers-expanded{font-size:12.5px;line-height:1.3}.leaflet-control-layers-overlays label{margin:2px 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -261,7 +265,11 @@ const OV=[
 ];
 const LKEY='qs.layers';
 const ovs={};OV.forEach(([k,label,l])=>ovs[label]=l);
-L.control.layers({'Street map':osm,'Satellite':sat},ovs,{position:'topright',collapsed:true}).addTo(map);
+const layersCtl=L.control.layers({'Street map':osm,'Satellite':sat},ovs,{position:'topright',collapsed:true});
+// keep the open list clear of the zoom buttons: scroll it instead of running to the bottom of the map
+{const ex=layersCtl.expand;layersCtl.expand=function(){ex.call(this);const sec=this._section;sec.style.height='';L.DomUtil.removeClass(sec,'leaflet-control-layers-scrollbar');
+  const h=this._map.getSize().y-(this._container.offsetTop+90);if(sec.clientHeight>h){sec.style.height=Math.max(h,160)+'px';L.DomUtil.addClass(sec,'leaflet-control-layers-scrollbar')}return this}}
+layersCtl.addTo(map);
 let onSet=new Set();try{onSet=new Set(JSON.parse(localStorage.getItem(LKEY)||'[]'))}catch(e){}
 OV.forEach(([k,,l])=>{if(onSet.has(k))l.addTo(map)});
 const saveLayers=()=>localStorage.setItem(LKEY,JSON.stringify(OV.filter(([,,l])=>map.hasLayer(l)).map(([k])=>k)));
