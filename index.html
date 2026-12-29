@@ -669,6 +669,7 @@ function showSaved(){const el=$('saved');if(!el)return;const a=load();
   el.querySelectorAll('a').forEach(x=>x.onclick=ev=>{ev.preventDefault();const s=a[+x.dataset.i];map.setView([s.lat,s.lng],14);lookup(s.lat,s.lng)})}
 // ---- KMZ and KML import: files stay on this device (IndexedDB) ----
 const KF={db:null,list:[],lay:{}};
+map.createPane('kpts').style.zIndex=450;
 function kdb(){if(KF.db)return Promise.resolve(KF.db);return new Promise((res,rej)=>{if(!window.indexedDB)return rej(new Error('no storage'));const r=indexedDB.open('qs.files',1);
   r.onupgradeneeded=()=>r.result.createObjectStore('f',{keyPath:'id'});r.onsuccess=()=>{KF.db=r.result;res(KF.db)};r.onerror=()=>rej(r.error)})}
 function kst(mode,fn){return kdb().then(db=>new Promise((res,rej)=>{const t=db.transaction('f',mode),s=t.objectStore('f'),q=fn(s);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}))}
@@ -711,7 +712,7 @@ function kmlLayer(txt,fname){
     const lc=(s.line&&s.line.c)||def,lw=s.w||3;
     const add=l=>{l.bindPopup(()=>pop(l._kll||(l.getLatLng?l.getLatLng():l.getBounds().getCenter())),{maxWidth:300});l.on('click',e=>{l._kll=e.latlng});l.bindTooltip(esc(nm),{sticky:true});g.addLayer(l);count++};
     const geo=el=>{const t=el.localName||el.nodeName.replace(/^.*:/,'');
-      if(t==='Point'){const c=kcoords(ktxt(el,'coordinates'));if(c[0])add(L.circleMarker(c[0],{radius:7,color:'#fff',weight:2,fillColor:(s.icon&&s.icon.c)||def,fillOpacity:1,bubblingMouseEvents:false}));else skipped++}
+      if(t==='Point'){const c=kcoords(ktxt(el,'coordinates'));if(c[0])add(L.circleMarker(c[0],{pane:'kpts',radius:7,color:'#fff',weight:2,fillColor:(s.icon&&s.icon.c)||def,fillOpacity:1,bubblingMouseEvents:false}));else skipped++}
       else if(t==='LineString'||t==='LinearRing'){const c=kcoords(ktxt(el,'coordinates'));if(c.length>1)add(L.polyline(c,{color:lc,weight:lw,opacity:s.line?Math.max(s.line.a,.5):1,bubblingMouseEvents:false}));else skipped++}
       else if(t==='Polygon'){const ob=k1(el,'outerBoundaryIs'),rings=[kcoords(ktxt(ob,'coordinates'))].concat(kids(el,'innerBoundaryIs').map(ib=>kcoords(ktxt(ib,'coordinates')))).filter(r=>r.length>2);
         if(rings.length)add(L.polygon(rings,{color:lc,weight:s.outline===false?0:Math.max(lw,1.5),fill:s.fill!==false,fillColor:(s.poly&&s.poly.c)||lc,fillOpacity:s.poly?Math.min(Math.max(s.poly.a,.1),.6):.25,bubblingMouseEvents:false}));else skipped++}
