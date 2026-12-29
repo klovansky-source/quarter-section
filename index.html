@@ -477,9 +477,13 @@ function useDest(h){if(!last)return;const {lat,lng}=last,same=()=>last&&last.lat
   h={...h,km:hav(lat,lng,h.lat,h.lng)};last.dirs=undefined;last.hospDone=false;map.closePopup();openEm();
   mkDirs(lat,lng,h).then(D=>{if(!same())return;last.dirs=D;last.hospDone=true;drawRoute();renderEm()})}
 
+// links that open this app at a spot
+const APP=location.origin+location.pathname;
+const appAt=x=>APP+'?at='+x.lat.toFixed(6)+','+x.lng.toFixed(6);
+const shortTxt=x=>`Site ${x.qtr||x.lld}. GPS ${x.lat.toFixed(6)},${x.lng.toFixed(6)}. Map https://maps.google.com/?q=${x.lat.toFixed(6)},${x.lng.toFixed(6)}`;
 // text for sharing and the emergency response plan
 function dirsText(){const x=last,D=x.dirs,h=D&&D.h;
-  const a=['EMERGENCY DIRECTIONS',`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})`,
+  const a=['EMERGENCY DIRECTIONS','Open site and directions: '+appAt(x),`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})`,
     x.mun?'County or MD: '+x.mun:null,D?nearRoad(D)||null:null,'Map: https://maps.google.com/?q='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'Directions to site (iPhone): https://maps.apple.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6)+'&dirflg=d','Directions to site (Google): https://maps.google.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'In an emergency, call 911.'];
   if(D){a.push('',`Nearest hospital: ${h.name}${h.er==='yes'?' (emergency department listed)':''}, ${h.km.toFixed(1)} km straight line${D.outR?', '+dtxt(D.outR):''}`,h.addr?'Address: '+h.addr:null,h.phone?'Phone: '+h.phone:null);
     if(D.inSteps)a.push('',`TO THE SITE FROM ${h.name.toUpperCase()} (${dtxt(D.inR)})`,...D.inSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),snapNote(D.inR.wp[1]));
@@ -536,7 +540,7 @@ function renderEm(msg){const el=$('emin');if(!el||!$('em').classList.contains('o
   else dirH='<p>Working out the route…</p>';
   el.innerHTML=call+(msg?`<p class="err">${esc(msg)}</p>`:'')+
    `<div class="sec">Tell the dispatcher</div><div class="readout"><b>${esc(x.qtr||x.lld)}</b>${x.qtr?'<br>'+esc(x.lld):''}<br>GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}<br>${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}${x.mun?'<br>'+esc(x.mun):''}${nearRoad(D)?'<br>'+esc(nearRoad(D)):''}</div>
-    <div class="acts"><button id="emgps" type="button">Use my location instead</button><button id="emcopy" type="button">Copy location</button></div>`+
+    <div class="acts"><a class="btn" id="emsms" href="sms:?&body=${encodeURIComponent(shortTxt(x))}">Text location</a><button id="emcopy" type="button">Copy location</button><button id="emgps" type="button">Use my location instead</button></div>`+
    `<div class="sec">Nearest hospital</div>`+hospH+`<div class="sec">Written directions</div>`+dirH+
    `<p class="note">Hospitals come from OpenStreetMap, not an official Alberta Health Services list. Confirm the emergency department. To pick another hospital, close this, turn on the Hospitals layer and tap one.</p>`;
   bindEm()}
@@ -650,6 +654,8 @@ function showSaved(){const el=$('saved');if(!el)return;const a=load();
   el.innerHTML=a.length?a.map((s,i)=>`<li><a href="#" data-i="${i}">${esc(s.lld)}</a> <span class="src">${esc(s.mun)} · saved ${esc(s.at)}</span></li>`).join(''):'<li class="src">None yet. Saved spots stay on this phone.</li>';
   el.querySelectorAll('a').forEach(x=>x.onclick=ev=>{ev.preventDefault();const s=a[+x.dataset.i];map.setView([s.lat,s.lng],14);lookup(s.lat,s.lng)})}
 showSaved();
+{const m=new URLSearchParams(location.search).get('at');const v=m&&m.split(',').map(Number);
+ if(v&&v.length===2&&!isNaN(v[0])&&!isNaN(v[1])&&Math.abs(v[0])<=90&&Math.abs(v[1])<=180){map.setView(v,14);lookup(v[0],v[1])}}
 }
 </script>
 </body>
