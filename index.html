@@ -176,7 +176,7 @@ let onSet=new Set();try{onSet=new Set(JSON.parse(localStorage.getItem(LKEY)||'[]
 OV.forEach(([k,,l])=>{if(onSet.has(k))l.addTo(map)});
 const saveLayers=()=>localStorage.setItem(LKEY,JSON.stringify(OV.filter(([,,l])=>map.hasLayer(l)).map(([k])=>k)));
 map.on('overlayadd overlayremove',()=>{saveLayers();hint()});
-const hintBox=L.control({position:'bottomright'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';return d};hintBox.addTo(map);
+const hintBox=L.control({position:'bottomleft'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';return d};hintBox.addTo(map);
 function hint(){const d=document.getElementById('hint');if(!d)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));d.textContent=need.length?'Zoom in to see: '+need.join(', '):'';d.style.display=need.length?'block':'none'}
 map.on('zoomend',hint);
 let pin=null,box=null;
