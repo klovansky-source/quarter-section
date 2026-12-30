@@ -14,7 +14,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:4px solid var(--ink)}
-h1{font-size:22px;line-height:1.05;margin:0;font-stretch:112%;font-weight:800;flex:1}
+h1{font-size:22px;line-height:1.05;margin:0;font-stretch:112%;font-weight:800;flex:1;min-width:0}
 h1 span{color:var(--red)}
 .tag{font-size:12px;border:1px solid var(--ink);padding:1px 6px;border-radius:3px;white-space:nowrap}
 main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0}
@@ -62,7 +62,15 @@ ul{margin:4px 0 0;padding-left:18px}
 .hint{display:none;background:#fff;color:#111;border:2px solid #111;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;max-width:200px;cursor:pointer}
 #emb{background:var(--red);border-color:var(--red);color:#fff;font-weight:800;min-height:40px;padding:0 16px;font-size:16px}
 #camb{font:700 15px Archivo,sans-serif;min-height:40px;padding:0 12px;border-radius:6px;border:2px solid var(--ink);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
-@media(max-width:400px){header{gap:8px;padding:10px 10px}h1{font-size:19px}#emb{padding:0 10px}#camb{padding:0 9px}}
+#kjb{font:700 15px Archivo,sans-serif;min-height:40px;padding:0 12px}
+#kj{position:fixed;inset:0;z-index:2000;background:var(--bg);overflow:auto;display:none}#kj.on{display:block}
+#kj .bar{position:sticky;top:0;display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--bg);border-bottom:4px solid var(--ink);z-index:1}#kj .bar h2{flex:1;margin:0;font-size:22px;font-weight:800;font-stretch:112%}
+#kj .in{padding:12px 16px 48px;max-width:760px;margin:0 auto}
+.kj{list-style:none;padding:0;margin:8px 0}.kj li{border-top:1px solid var(--line);padding:10px 0}
+.kj .pick{display:block;width:100%;text-align:left;min-height:56px;padding:8px 12px;border-width:2px}.kj .pick b{display:block;font-size:17px}.kj .pick .src{margin:0}
+.kj li.on .pick{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}.kj .onb{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:#fff;background:var(--red);border-radius:3px;padding:0 6px;vertical-align:2px}
+.kj .kb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kj .kb button{min-height:38px;font-size:14px}
+@media(max-width:400px){header{gap:6px;padding:10px 8px}h1{font-size:18px}#emb{padding:0 9px;font-size:15px}#camb,#kjb{padding:0 8px;font-size:14px}}
 .kph{display:block;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:contain;margin:4px 0;border-radius:4px;cursor:zoom-in;background:#eee;min-height:60px}
 .kdir{background:none;border:0}
 #kview{position:fixed;inset:0;z-index:3500;background:#000;display:none;flex-direction:column}
@@ -102,7 +110,7 @@ ul{margin:4px 0 0;padding-left:18px}
 </head>
 <body>
 <div id="kview" role="dialog" aria-label="Photo"><div class="bar"><a id="kvs" download>Save photo</a><button type="button" id="kvx">Close</button></div><div class="im"><img id="kvi" alt=""></div></div>
-<header><h1>Quarter <span>Section</span></h1><a id="camb" href="camera.html" aria-label="GPS photo camera">Camera</a><button id="emb" type="button" aria-haspopup="dialog">Emergency</button></header>
+<header><h1>Quarter <span>Section</span></h1><a id="camb" href="camera.html" aria-label="GPS photo camera">Camera</a><button id="kjb" type="button" aria-haspopup="dialog" aria-label="KMZ jobs">KMZ</button><button id="emb" type="button" aria-haspopup="dialog">Emergency</button></header>
 <main>
 <div id="mapwrap">
  <div id="map" aria-label="Map of Alberta. Tap to drop a pin."></div>
@@ -116,11 +124,11 @@ ul{margin:4px 0 0;padding-left:18px}
  <div class="empty"><strong>Tap the map, use your location, or type a legal land description.</strong>The report shows the land description, county or MD, treaty area, nearby reserves and First Nations, hunting unit and trapline area, read live from Alberta's public map services.</div>
  <div class="sec">Saved spots</div>
  <ul id="saved"></ul>
- <div class="sec">My KMZ projects</div><div id="files"></div>
 </section>
 <input type="file" id="kfile" hidden>
 </main>
 <div id="pv" role="dialog" aria-modal="true" aria-label="Printable emergency directions"><div class="bar np"><button id="pvp" class="pri" type="button">Print or save as PDF</button><button id="pvx" type="button">Close</button></div><div class="pin" id="pvin"></div></div>
+<div id="kj" role="dialog" aria-modal="true" aria-labelledby="kjh"><div class="bar"><h2 id="kjh">KMZ jobs</h2><button id="kjx" type="button">Close</button></div><div class="in" id="kjin"></div></div>
 <div id="em" role="dialog" aria-modal="true" aria-labelledby="emh"><div class="bar"><h2 id="emh">Emergency</h2><button id="emx" type="button">Close</button></div><div class="in" id="emin"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -290,8 +298,8 @@ OV.forEach(([k,,l])=>{if(onSet.has(k))l.addTo(map)});
 const saveLayers=()=>localStorage.setItem(LKEY,JSON.stringify(OV.filter(([,,l])=>map.hasLayer(l)).map(([k])=>k)));
 map.on('overlayadd overlayremove',()=>{saveLayers();hint()});
 const hintBox=L.control({position:'bottomleft'});hintBox.onAdd=()=>{const d=L.DomUtil.create('div','hint');d.id='hint';d.title='Tap to hide';d.onclick=e=>{e.stopPropagation();d.style.display='none'};L.DomEvent.disableClickPropagation(d);return d};hintBox.addTo(map);
-let hintT=null,hintLast='';
-function hint(){const d=document.getElementById('hint');if(!d)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));
+let hintT=null,hintLast='',kTU=0;
+function hint(){const d=document.getElementById('hint');if(!d)return;if(Date.now()<kTU)return;const need=OV.filter(([,,l])=>l.o&&l.o.minZoom&&map.hasLayer(l)&&map.getZoom()<l.o.minZoom).map(([,lab])=>lab.replace(' (zoom in)',''));
   const t=need.length?'Zoom in to see: '+need.join(', '):'';if(t===hintLast)return;hintLast=t;d.textContent=t;d.style.display=t?'block':'none';
   clearTimeout(hintT);if(t)hintT=setTimeout(()=>{d.style.display='none'},5000)}
 map.on('zoomend',hint);
@@ -657,7 +665,7 @@ async function lookup(lat,lng,acc){
    line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
    line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
-    <div class="sec">Saved spots</div><ul id="saved"></ul><div class="sec">My KMZ projects</div><div id="files"></div>`;
+    <div class="sec">Saved spots</div><ul id="saved"></ul>`;
   $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();showFiles();fillHosp(lat,lng);renderEm();
 }
 
@@ -761,26 +769,35 @@ async function kImport(file){if(!file)return;kMsg='Opening '+file.name+'…';sho
     const r={id:'f'+Date.now(),name:file.name.replace(/\.(kmz|kml)$/i,''),kml:txt,on:true,at:new Date().toLocaleDateString('en-CA')};if(files){r.files=files;r.dir=dir}
     const k=kmlLayer(txt,r.name,r);if(!k.count)throw new Error('no points, lines or shapes found in it'+(k.extra?' (it only has image overlays or web links, which the app does not show)':''));
     r.count=k.count;r.photos=k.photos;KF.lay[r.id]=k.g;layersCtl.addOverlay(k.g,kLabel(r));k.g.addTo(map);KF.list.unshift(r);
-    map.fitBounds(k.g.getBounds(),{padding:[30,30],maxZoom:15});
     kMsg=`Added ${r.name}: ${k.count} item${k.count===1?'':'s'} on the map`+(k.photos?`, ${k.photos} photo${k.photos===1?'':'s'}. Tap a point to see its photo.`:'.')+(k.extra?' Image overlays and web links in the file are not shown.':'')+(k.skipped?` ${k.skipped} item${k.skipped===1?' had':'s had'} no usable location.`:'');
     try{await kPut(kRow(r))}catch(e){}if(!KF.db)kMsg+=' This browser would not store it, so it will be gone when you close the app.';
+    showFiles();kSelect(r.id);kToast(kMsg);return;
   }catch(e){kMsg='Could not open '+file.name+': '+e.message+'.'}
   showFiles()}
-function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Delete the project '+r.name+' from this device? You can import the file again later.'))return;const l=KF.lay[id];if(l){map.removeLayer(l);layersCtl.removeLayer(l);delete KF.lay[id]}
+function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Delete the job '+r.name+' from this phone? You can import the file again later.'))return;const l=KF.lay[id];if(l){map.removeLayer(l);layersCtl.removeLayer(l);delete KF.lay[id]}
   kFree(r);KF.list=KF.list.filter(x=>x.id!==id);kDel(id);kMsg='Deleted '+r.name+'.';showFiles()}
-function kRename(id){const r=KF.list.find(x=>x.id===id);if(!r)return;const n=(prompt('New name for this project',r.name)||'').trim().slice(0,80);if(!n||n===r.name)return;r.name=n;const l=KF.lay[id];if(l){layersCtl.removeLayer(l);layersCtl.addOverlay(l,kLabel(r))}kPut(r);kMsg='Renamed to '+n+'.';showFiles()}
+function kRename(id){const r=KF.list.find(x=>x.id===id);if(!r)return;const n=(prompt('New name for this job',r.name)||'').trim().slice(0,80);if(!n||n===r.name)return;r.name=n;const l=KF.lay[id];if(l){layersCtl.removeLayer(l);layersCtl.addOverlay(l,kLabel(r))}kPut(r);kMsg='Renamed to '+n+'.';showFiles()}
 function kZoom(id){const l=KF.lay[id];if(!l)return;if(!map.hasLayer(l))l.addTo(map);map.fitBounds(l.getBounds(),{padding:[30,30],maxZoom:15})}
 const kPick=()=>$('kfile').click();
-function showFiles(){const el=$('files');if(!el)return;
-  el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+(KF.list.length?'<ul class="kl">'+KF.list.map(r=>`<li><b>${esc(r.name)}</b> <span class="src">${r.count} item${r.count===1?'':'s'}${r.photos?` · ${r.photos} photo${r.photos===1?'':'s'}`:''} · added ${esc(r.at)} · ${r.on?'open':'closed'}</span><span class="kb"><button type="button" data-a="t" data-id="${r.id}">${r.on?'Close':'Open'}</button><button type="button" data-a="z" data-id="${r.id}">Zoom to</button><button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`).join('')+'</ul>':'<p class="src">None yet. Each KMZ or KML you import is kept as a project on this device, not uploaded anywhere. Open or close it here or in the layers list.</p>')+
-   '<div class="acts"><button type="button" id="kimp">Import KMZ or KML</button></div>';
+function showFiles(){const el=$('kjin');if(!el)return;
+  const row=r=>`<li class="${r.on?'on':''}"><button type="button" class="pick" data-a="s" data-id="${r.id}"><b>${esc(r.name)}${r.on?'<span class="onb">On the map</span>':''}</b><span class="src">${r.count} point${r.count===1?'':'s'}${r.photos?` · ${r.photos} photo${r.photos===1?'':'s'}`:''} · added ${esc(r.at)}</span></button>`+
+    `<span class="kb">${r.on?`<button type="button" data-a="t" data-id="${r.id}">Take off the map</button>`:''}<button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`;
+  el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+
+   '<div class="acts"><button type="button" class="pri" id="kimp">Import KMZ or KML</button></div>'+
+   (KF.list.length?'<p class="src">Tap a job to show its points on the map. Photo sets you send from the Camera with Open on the map are kept here too.</p><ul class="kj">'+KF.list.map(row).join('')+'</ul>'
+     :'<p class="src">No KMZ jobs yet. Import a KMZ or KML file, or take photos with the Camera and tap Open on the map. Jobs are kept on this phone, not uploaded anywhere.</p>');
   $('kimp').onclick=kPick;
-  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='z')kZoom(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l){map.hasLayer(l)?map.removeLayer(l):l.addTo(map)}}})}
+  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='s')kSelect(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l&&map.hasLayer(l))map.removeLayer(l)}})}
 $('kfile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';kImport(f)};
-{const c=L.control({position:'topright'});c.onAdd=()=>{const b=L.DomUtil.create('button','kbtn');b.type='button';b.textContent='KMZ';b.title='Import a KMZ or KML file';b.setAttribute('aria-label','Import a KMZ or KML file');L.DomEvent.disableClickPropagation(b);b.onclick=kPick;return b};c.addTo(map)}
+$('kjb').onclick=()=>{kMsg='';showFiles();$('kj').classList.add('on');$('kjx').focus()};
+$('kjx').onclick=()=>{$('kj').classList.remove('on');$('kjb').focus()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('kj').classList.contains('on'))$('kjx').click()});
+function kToast(t){const d=document.getElementById('hint');if(!d)return;kTU=Date.now()+7000;d.textContent=t;d.style.display='block';hintLast=t;clearTimeout(hintT);hintT=setTimeout(()=>{d.style.display='none';hintLast='';kTU=0},7000)}
+function kSelect(id){const r=KF.list.find(x=>x.id===id),l=KF.lay[id];if(!r||!l)return;Object.entries(KF.lay).forEach(([i,x])=>{if(i!==id&&map.hasLayer(x))map.removeLayer(x)});if(!map.hasLayer(l))l.addTo(map);
+  $('kj').classList.remove('on');map.fitBounds(l.getBounds(),{padding:[30,30],maxZoom:16});kToast(`Showing ${r.name}: ${r.count} point${r.count===1?'':'s'}${r.photos?', tap one for its photo':''}`)}
 kAll().then(a=>{a.sort((x,y)=>y.id.localeCompare(x.id));const want=new URLSearchParams(location.search).get('kmz');
   a.forEach(r=>{if(kAttach(r,r.on||r.id===want))KF.list.push(r)});
-  const r=want&&KF.list.find(x=>x.id===want);if(r){r.on=true;kPut(r);kZoom(r.id);kMsg=`Opened ${r.name} from the camera: ${r.count} photo${r.count===1?'':'s'}. Tap a point to see its photo.`;history.replaceState(null,'',location.pathname)}
+  const r=want&&KF.list.find(x=>x.id===want);if(r){history.replaceState(null,'',location.pathname);kSelect(r.id)}
   showFiles()}).catch(()=>showFiles());
 
 showSaved();
