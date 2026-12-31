@@ -602,7 +602,7 @@ function starsHtml(x){const S=starsNear(x.lat,x.lng);
    `<div id="sform"></div><div class="acts"><button type="button" id="sadd">Add a STARS site number</button></div>`}
 function conHtml(x){const C=conNear(x.lat,x.lng);
   return `<div class="sec">Site contacts</div>`+(C.length?`<ul class="cons">${C.map(c=>`<li><b>${esc(c.role||'Contact')}</b>${c.name?' · '+esc(c.name):''}${c.phone?`<br><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">Call ${esc(c.phone)}</a>`:''}${c.km>=0.05?`<br><span class="src">Entered ${c.km.toFixed(1)} km from here.</span>`:''} <button type="button" class="cdel" data-id="${c.id}">Delete</button></li>`).join('')}</ul>`:'<p class="src">No contacts entered for this area yet.</p>')+
-   `<div id="cform"></div><div class="acts"><button type="button" id="cadd">Add a contact</button></div>`}
+   `<div id="cform"></div><div class="acts"><button type="button" id="cadd">${C.length?'Add another contact':'Add a contact'}</button></div>`}
 function conForm(){const f=$('cform');if(!f)return;$('cadd').style.display='none';
   f.innerHTML=`<div class="sform"><label>Role<input id="crole" autocomplete="off" maxlength="60"></label><label>Name<input id="cname" autocomplete="off" maxlength="80"></label><label>Phone<input id="cph" type="tel" autocomplete="off" maxlength="30"></label><div class="acts"><button type="button" class="pri" id="csave">Save</button><button type="button" id="cmore">Save and add another</button><button type="button" id="ccan">Cancel</button></div></div>`;
   $('crole').focus();$('ccan').onclick=()=>renderEm();
