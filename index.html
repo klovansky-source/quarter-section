@@ -87,6 +87,7 @@ ul{margin:4px 0 0;padding-left:18px}
 .call{display:flex;align-items:center;justify-content:center;min-height:64px;border-radius:8px;background:var(--red);color:#fff;font-size:26px;font-weight:800;text-decoration:none;margin:4px 0 8px}
 .readout{border:3px solid var(--ink);border-radius:8px;padding:12px 14px;font-size:18px;line-height:1.45}
 .stars{border:3px solid #ef6c00;border-radius:8px;padding:10px 14px;margin:8px 0}.stars .sn{font-size:24px;font-weight:800;letter-spacing:.5px}.stars li{margin:6px 0}.stars ul{list-style:none;padding:0;margin:0}
+.cons{list-style:none;padding:0;margin:0}.cons li{padding:8px 0;border-top:1px solid var(--line);font-size:17px}.cons li:first-child{border-top:0}
 .sform{display:grid;gap:8px;margin:8px 0}.sform label{display:grid;gap:3px;font-size:14px;font-weight:600}.sform input{flex:none;width:100%;box-sizing:border-box}
 .readout b{font-size:24px;font-stretch:112%}
 #em details{border-top:1px solid var(--line);padding:6px 0}
@@ -103,6 +104,7 @@ ul{margin:4px 0 0;padding-left:18px}
 .pin h1{font-size:26px;margin:0 0 2px}.pin h2{font-size:17px;margin:20px 0 6px;border-bottom:3px solid #111;break-after:avoid}
 .pin .box{border:3px solid #c62828;padding:10px 14px;font-size:16px;margin-top:8px}.pin .big{font-size:22px;font-weight:800}
 .pin .pm{height:320px;border:1px solid #999;margin-top:6px;break-inside:avoid}.pin ol{padding-left:24px}.pin li{margin:4px 0}
+.pin .ct{border-collapse:collapse;width:100%;margin:4px 0}.pin .ct td{padding:4px 8px 4px 0;border-bottom:1px solid #ccc;vertical-align:top}.pin .ct .f{min-width:120px}
 .pin .f{display:inline-block;min-width:260px;border-bottom:1px solid #777;min-height:1.2em}.pin .small{font-size:12.5px;color:#444}
 @media print{header,main,#em{display:none!important}body{display:block}#pv{position:static;display:block!important;overflow:visible}.np{display:none!important}.pin{max-width:none;padding:0}.pin .pm{height:270px}}
 .leaflet-top.leaflet-right{z-index:1100}
@@ -525,12 +527,16 @@ const appAt=x=>APP+'?at='+x.lat.toFixed(6)+','+x.lng.toFixed(6);
 const SKEY='qs.stars',SKM=20;
 const starsAll=()=>{try{return JSON.parse(localStorage.getItem(SKEY)||'[]')}catch(e){return[]}};
 const starsNear=(lat,lng,km=SKM)=>starsAll().map(s=>({...s,km:hav(lat,lng,s.lat,s.lng)})).filter(s=>s.km<=km).sort((a,b)=>a.km-b.km);
+const CKEY='qs.contacts';
+const conAll=()=>{try{return JSON.parse(localStorage.getItem(CKEY)||'[]')}catch(e){return[]}};
+const conNear=(lat,lng,km=SKM)=>conAll().map(c=>({...c,km:hav(lat,lng,c.lat,c.lng)})).filter(c=>c.km<=km).sort((a,b)=>a.km-b.km||a.id.localeCompare(b.id));
+const conTxt=c=>[c.role,c.name,c.phone].filter(Boolean).join(': ').replace(/: ([^:]*)$/,c.role&&c.name&&c.phone?', $1':': $1');
 const starsTxt=s=>`STARS site ${s.num}${s.name?' ('+s.name+')':''}${s.phone?', call '+s.phone:''}`;
 const shortTxt=x=>`Site ${x.qtr||x.lld}. GPS ${x.lat.toFixed(6)},${x.lng.toFixed(6)}.${starsNear(x.lat,x.lng).map(s=>' STARS site '+s.num+'.').join('')} Map https://maps.google.com/?q=${x.lat.toFixed(6)},${x.lng.toFixed(6)}`;
 // text for sharing and the emergency response plan
 function dirsText(){const x=last,D=x.dirs,h=D&&D.h;
   const a=['EMERGENCY DIRECTIONS','Open site and directions: '+appAt(x),`Site: ${x.qtr||x.lld}${x.qtr?' ('+x.lld+')':''}`,`GPS: ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})`,
-    x.mun?'County or MD: '+x.mun:null,D?nearRoad(D)||null:null,...starsNear(x.lat,x.lng).map(starsTxt),'Map: https://maps.google.com/?q='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'Directions to site (iPhone): https://maps.apple.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6)+'&dirflg=d','Directions to site (Google): https://maps.google.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'In an emergency, call 911.'];
+    x.mun?'County or MD: '+x.mun:null,D?nearRoad(D)||null:null,...starsNear(x.lat,x.lng).map(starsTxt),...(conNear(x.lat,x.lng).length?['Site contacts:',...conNear(x.lat,x.lng).map(c=>'  '+conTxt(c))]:[]),'Map: https://maps.google.com/?q='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'Directions to site (iPhone): https://maps.apple.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6)+'&dirflg=d','Directions to site (Google): https://maps.google.com/?daddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6),'In an emergency, call 911.'];
   if(D){a.push('',`Nearest hospital: ${h.name}${h.er==='yes'?' (emergency department listed)':''}, ${h.km.toFixed(1)} km straight line${D.outR?', '+dtxt(D.outR):''}`,h.addr?'Address: '+h.addr:null,h.phone?'Phone: '+h.phone:null);
     if(D.inSteps)a.push('',`TO THE SITE FROM ${h.name.toUpperCase()} (${dtxt(D.inR)})`,...D.inSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),snapNote(D.inR.wp[1]));
     if(D.outSteps)a.push('',`FROM THE SITE TO ${h.name.toUpperCase()} (${dtxt(D.outR)})`,snapNote(D.outR.wp[0]),...D.outSteps.map((s,i)=>`${i+1}. ${stepLine(s)}`),'Route to hospital (iPhone): https://maps.apple.com/?saddr='+x.lat.toFixed(6)+','+x.lng.toFixed(6)+'&daddr='+h.lat.toFixed(6)+','+h.lng.toFixed(6)+'&dirflg=d','Route to hospital (Google): '+gdir([x.lat,x.lng],[h.lat,h.lng]))}
@@ -545,7 +551,8 @@ function printErp(){const x=last,D=x&&x.dirs;if(!D)return;const h=D.h,g=(D.outR|
   const ol=st=>'<ol>'+st.map(s=>'<li>'+esc(stepLine(s))+'</li>').join('')+'</ol>';
   $('pvin').innerHTML=`<h1>Emergency directions</h1><div>Call 911 first. Read this location to the dispatcher.</div>
 <div class="box"><div class="big">${esc(x.qtr||x.lld)}</div>${x.qtr?esc(x.lld)+'<br>':''}GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)} &nbsp; (${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')})${x.mun?'<br>'+esc(x.mun):''}${nearRoad(D)?'<br>'+esc(nearRoad(D)):''}${starsNear(x.lat,x.lng).map(s=>'<div class="big" style="margin-top:6px">STARS site '+esc(s.num)+'</div>'+(s.name?esc(s.name):'')+(s.phone?(s.name?' · ':'')+'Call '+esc(s.phone):'')).join('')}</div>
-<p>STARS site number: <span class="f" contenteditable="true">${esc(starsNear(x.lat,x.lng).map(s=>s.num).join(', '))}</span><br>Site or job name: <span class="f" contenteditable="true"></span><br>Site contact and phone: <span class="f" contenteditable="true"></span><br>Muster point: <span class="f" contenteditable="true"></span></p>
+<p>STARS site number: <span class="f" contenteditable="true">${esc(starsNear(x.lat,x.lng).map(s=>s.num).join(', '))}</span><br>Site or job name: <span class="f" contenteditable="true"></span><br>Muster point: <span class="f" contenteditable="true"></span></p>
+<h2>Site contacts</h2>${conNear(x.lat,x.lng).length?'<table class="ct">'+conNear(x.lat,x.lng).map(c=>`<tr><td><b>${esc(c.role)}</b></td><td>${esc(c.name)}</td><td>${esc(c.phone)}</td></tr>`).join('')+'</table>':''}<table class="ct">${'<tr><td><span class="f" contenteditable="true"></span></td><td><span class="f" contenteditable="true"></span></td><td><span class="f" contenteditable="true"></span></td></tr>'.repeat(2)}</table>
 <h2>Nearest hospital</h2><div><b>${esc(h.name)}</b>${h.er==='yes'?', emergency department listed':', emergency department not listed'}<br>${h.km.toFixed(1)} km straight line${D.outR?' · '+dtxt(D.outR):''}${h.addr?'<br>'+esc(h.addr):''}${h.phone?'<br>Phone '+esc(h.phone):''}</div>
 <h2>Route map</h2><div id="pvm1" class="pm"></div>
 <h2>Site close-up</h2><div id="pvm2" class="pm"></div>
@@ -586,13 +593,23 @@ function renderEm(msg){const el=$('emin');if(!el||!$('em').classList.contains('o
   else dirH='<p>Working out the route…</p>';
   el.innerHTML=call+(msg?`<p class="err">${esc(msg)}</p>`:'')+
    `<div class="sec">Tell the dispatcher</div><div class="readout"><b>${esc(x.qtr||x.lld)}</b>${x.qtr?'<br>'+esc(x.lld):''}<br>GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}<br>${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}${x.mun?'<br>'+esc(x.mun):''}${nearRoad(D)?'<br>'+esc(nearRoad(D)):''}</div>
-    <div class="acts"><a class="btn" id="emsms" href="sms:?&body=${encodeURIComponent(shortTxt(x))}">Text location</a><button id="emcopy" type="button">Copy location</button><button id="emgps" type="button">Use my location instead</button></div>`+starsHtml(x)+
+    <div class="acts"><a class="btn" id="emsms" href="sms:?&body=${encodeURIComponent(shortTxt(x))}">Text location</a><button id="emcopy" type="button">Copy location</button><button id="emgps" type="button">Use my location instead</button></div>`+starsHtml(x)+conHtml(x)+
    `<div class="sec">Nearest hospital</div>`+hospH+`<div class="sec">Written directions</div>`+dirH+
    `<p class="note">Hospitals come from OpenStreetMap, not an official Alberta Health Services list. Confirm the emergency department. To pick another hospital, close this, turn on the Hospitals layer and tap one.</p>`;
   bindEm()}
 function starsHtml(x){const S=starsNear(x.lat,x.lng);
   return `<div class="sec">STARS site numbers</div>`+(S.length?`<div class="stars"><ul>${S.map(s=>`<li><span class="sn">${esc(s.num)}</span>${s.name?' '+esc(s.name):''}${s.phone?`<br><a href="tel:${esc(s.phone.replace(/[^\d+]/g,''))}">Call ${esc(s.phone)}</a>`:''}<br><span class="src">${s.km<0.05?'Entered for this spot':'Entered '+s.km.toFixed(1)+' km from here'} on ${esc(s.at)}. </span><button type="button" class="sdel" data-id="${s.id}">Delete</button></li>`).join('')}</ul></div>`:'<p class="src">None entered for this area. Add the STARS site registration number for this worksite so it shows here, on the printed plan and in shared directions.</p>')+
    `<div id="sform"></div><div class="acts"><button type="button" id="sadd">Add a STARS site number</button></div>`}
+function conHtml(x){const C=conNear(x.lat,x.lng);
+  return `<div class="sec">Site contacts</div>`+(C.length?`<ul class="cons">${C.map(c=>`<li><b>${esc(c.role||'Contact')}</b>${c.name?' · '+esc(c.name):''}${c.phone?`<br><a href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">Call ${esc(c.phone)}</a>`:''}${c.km>=0.05?`<br><span class="src">Entered ${c.km.toFixed(1)} km from here.</span>`:''} <button type="button" class="cdel" data-id="${c.id}">Delete</button></li>`).join('')}</ul>`:'<p class="src">No contacts entered for this area yet.</p>')+
+   `<div id="cform"></div><div class="acts"><button type="button" id="cadd">Add a contact</button></div>`}
+function conForm(){const f=$('cform');if(!f)return;$('cadd').style.display='none';
+  f.innerHTML=`<div class="sform"><label>Role<input id="crole" autocomplete="off" maxlength="60"></label><label>Name<input id="cname" autocomplete="off" maxlength="80"></label><label>Phone<input id="cph" type="tel" autocomplete="off" maxlength="30"></label><div class="acts"><button type="button" class="pri" id="csave">Save</button><button type="button" id="cmore">Save and add another</button><button type="button" id="ccan">Cancel</button></div></div>`;
+  $('crole').focus();$('ccan').onclick=()=>renderEm();
+  const save=()=>{const role=$('crole').value.trim(),name=$('cname').value.trim(),phone=$('cph').value.trim();if(!role&&!name&&!phone){$('crole').focus();return false}const x=last;
+    const a=conAll();a.push({id:'c'+Date.now(),role,name,phone,lat:x.lat,lng:x.lng,at:new Date().toLocaleDateString('en-CA')});try{localStorage.setItem(CKEY,JSON.stringify(a))}catch(e){}return true};
+  $('csave').onclick=()=>{if(save()){renderEm();if(typeof showFiles==='function')showFiles()}};
+  $('cmore').onclick=()=>{if(save()){renderEm();conForm()}}}
 function starsForm(){const f=$('sform');if(!f)return;$('sadd').style.display='none';
   f.innerHTML=`<div class="sform"><label>STARS site number<input id="snum" inputmode="text" autocomplete="off" maxlength="40"></label><label>Name or landing site (optional)<input id="sname" autocomplete="off" maxlength="80" placeholder="North landing zone"></label><label>Phone number to call, from your STARS registration (optional)<input id="sph" type="tel" autocomplete="off" maxlength="30"></label><div class="acts"><button type="button" class="pri" id="ssave">Save</button><button type="button" id="scan">Cancel</button></div></div>`;
   $('snum').focus();$('scan').onclick=()=>renderEm();
@@ -600,10 +617,12 @@ function starsForm(){const f=$('sform');if(!f)return;$('sadd').style.display='no
     const a=starsAll();a.push({id:'s'+Date.now(),num,name:$('sname').value.trim(),phone:$('sph').value.trim(),lat:x.lat,lng:x.lng,at:new Date().toLocaleDateString('en-CA')});
     try{localStorage.setItem(SKEY,JSON.stringify(a))}catch(e){}renderEm();if(typeof showFiles==='function')showFiles()}}
 function bindEm(){const on=(id,f)=>{const b=$(id);if(b)b.onclick=f};
-  on('sadd',starsForm);document.querySelectorAll('#emin .sdel').forEach(b=>b.onclick=()=>{const s=starsAll().find(y=>y.id===b.dataset.id);if(!s||!confirm('Delete STARS site number '+s.num+' from this phone?'))return;
+  on('sadd',starsForm);on('cadd',conForm);document.querySelectorAll('#emin .cdel').forEach(b=>b.onclick=()=>{const c=conAll().find(y=>y.id===b.dataset.id);if(!c||!confirm('Delete '+(c.role||c.name||'this contact')+' from this phone?'))return;
+    localStorage.setItem(CKEY,JSON.stringify(conAll().filter(y=>y.id!==c.id)));renderEm();if(typeof showFiles==='function')showFiles()});
+  document.querySelectorAll('#emin .sdel').forEach(b=>b.onclick=()=>{const s=starsAll().find(y=>y.id===b.dataset.id);if(!s||!confirm('Delete STARS site number '+s.num+' from this phone?'))return;
     localStorage.setItem(SKEY,JSON.stringify(starsAll().filter(y=>y.id!==s.id)));renderEm();if(typeof showFiles==='function')showFiles()});
   on('emgps',emGps);on('emshare',share);on('emprint',printErp);
-  on('emcopy',async()=>{const x=last;const t=[x.qtr||x.lld,x.qtr?x.lld:null,`GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,`${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}`,x.mun||null,x.dirs?nearRoad(x.dirs)||null:null,...starsNear(x.lat,x.lng).map(starsTxt)].filter(Boolean).join('\n');
+  on('emcopy',async()=>{const x=last;const t=[x.qtr||x.lld,x.qtr?x.lld:null,`GPS ${x.lat.toFixed(6)}, ${x.lng.toFixed(6)}`,`${dms(x.lat,'N','S')} ${dms(x.lng,'E','W')}`,x.mun||null,x.dirs?nearRoad(x.dirs)||null:null,...starsNear(x.lat,x.lng).map(starsTxt),...conNear(x.lat,x.lng).map(conTxt)].filter(Boolean).join('\n');
     try{await navigator.clipboard.writeText(t);$('emcopy').textContent='Copied'}catch(e){$('emcopy').textContent='Copy blocked'}})}
 $('emb').onclick=openEm;$('emx').onclick=closeEm;$('pvx').onclick=closePv;$('pvp').onclick=()=>window.print();
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('pv').classList.contains('on'))closePv();else if($('em').classList.contains('on'))closeEm()});
@@ -676,6 +695,7 @@ async function lookup(lat,lng,acc){
     <div class="acts"><button class="pri" id="copy" type="button">Copy report</button><button id="save" type="button">Save spot</button><a class="btn" id="dir" target="_blank" rel="noopener" href="${gdir(null,[lat,lng])}">Directions here</a><button id="share" type="button">Share directions</button></div>
     <div class="sec">Emergency</div><div class="acts"><button class="pri" id="emopen" type="button">Open emergency directions</button></div>`+
    (starsNear(lat,lng).length?line('STARS site',starsNear(lat,lng).map(s=>'<b>'+esc(s.num)+'</b>'+(s.name?' '+esc(s.name):'')).join('<br>')+' <span class="src">Entered on this phone. Open emergency directions to add or change.</span>',''):'')+
+   (conNear(lat,lng).length?line('Site contacts',conNear(lat,lng).map(c=>esc(conTxt(c))).join('<br>'),''):'')+
    line('Nearest hospital','<span id="hosp">Looking up…</span>','')+
    line('Nearest medical facility','<span id="med">Looking up…</span>','')+
    line('Other hospitals','<span id="hosp2">Looking up…</span>','')+
@@ -809,7 +829,7 @@ function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Delete 
 function kRename(id){const r=KF.list.find(x=>x.id===id);if(!r)return;const n=(prompt('New name for this job',r.name)||'').trim().slice(0,80);if(!n||n===r.name)return;r.name=n;const l=KF.lay[id];kPut(r);kMsg='Renamed to '+n+'.';showFiles()}
 function kZoom(id){const l=KF.lay[id];if(!l)return;if(!map.hasLayer(l))l.addTo(map);map.fitBounds(l.getBounds(),{padding:[30,30],maxZoom:15})}
 const kPick=()=>$('kfile').click();
-function jobStars(r){const l=KF.lay[r.id];if(!l)return '';let b;try{b=l.getBounds().pad(.2)}catch(e){return ''}const S=starsAll().filter(s=>b.contains([s.lat,s.lng]));return S.length?' · STARS '+S.map(s=>esc(s.num)).join(', '):''}
+function jobStars(r){const l=KF.lay[r.id];if(!l)return '';let b;try{b=l.getBounds().pad(.2)}catch(e){return ''}const S=starsAll().filter(s=>b.contains([s.lat,s.lng]));const C=conAll().filter(c=>b.contains([c.lat,c.lng]));return (S.length?' · STARS '+S.map(s=>esc(s.num)).join(', '):'')+(C.length?` · ${C.length} contact${C.length===1?'':'s'}`:'')}
 function showFiles(){const el=$('kjin');if(!el)return;
   const row=r=>`<li class="${r.on?'on':''}"><button type="button" class="pick" data-a="s" data-id="${r.id}"><b>${esc(r.name)}${r.on?'<span class="onb">On the map</span>':''}</b><span class="src">${r.count} point${r.count===1?'':'s'}${r.photos?` · ${r.photos} photo${r.photos===1?'':'s'}`:''} · added ${esc(r.at)}${jobStars(r)}</span></button>`+
     `<span class="kb">${r.on?`<button type="button" data-a="t" data-id="${r.id}">Take off the map</button>`:`<button type="button" data-a="a" data-id="${r.id}">Add to the map</button>`}<button type="button" data-a="o" data-id="${r.id}">Save offline</button><button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`;
