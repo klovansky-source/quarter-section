@@ -570,7 +570,7 @@ function ruralCalc(lat,lng,a,x){const ky=111320,kx=111320*Math.cos(lat*Math.PI/1
 async function ruralHere(lat,lng,a){const j=await q(L_LSD,{where:`MER=${a.MER} AND RGE=${a.RGE} AND TWP=${a.TWP} AND SEC=${a.SEC}`,returnExtentOnly:true,outSR:4326});
   const x=j.extent;if(!x||x.xmin==null||isNaN(x.xmin))return null;return ruralCalc(lat,lng,a,x)}
 const ruralTxt=o=>`about ${o.addr}`;
-const ruralWhy=o=>`For a driveway on the ${o.side} side of ${rdName(o.kind,o.road)}, ${kmt(o.along)} ${o.dir} of ${o.cross}. The pin is ${kmt(o.off)} from ${rdName(o.kind,o.road)}.`;
+const ruralWhy=o=>`For a driveway on the ${o.side} side of ${rdName(o.kind,o.road)}, ${kmt(o.along)} ${o.dir} of ${o.cross}.${o.off>250?` The pin is about ${kmt(o.off)} back from that road, so this is the nearest road access, not a driveway at the pin.`:''}`;
 const RKEY='qs.rural',RKM=2;
 const rurAll=()=>{try{return JSON.parse(localStorage.getItem(RKEY)||'[]')}catch(e){return[]}};
 const rurNear=(lat,lng,km=RKM)=>rurAll().map(s=>({...s,km:hav(lat,lng,s.lat,s.lng)})).filter(s=>s.km<=km).sort((a,b)=>a.km-b.km);
