@@ -46,7 +46,7 @@ ul{margin:4px 0 0;padding-left:18px}
 .kmsg{font-size:14px;margin:6px 0}.kc{color:#666;font-size:11px}
 .kpop{font-size:13px;line-height:1.35;max-height:260px;overflow:auto}.kpop .kd{margin:4px 0;white-space:normal}.kpop table{border-collapse:collapse;margin:4px 0}.kpop td{border-top:1px solid #ddd;padding:2px 6px 2px 0;vertical-align:top}.kpop td:first-child{color:#555}.kpop .src{font-size:11px;color:#666}.kpop button{min-height:36px;font-size:13px;margin-top:6px;background:#fff;color:#111;border-color:#111}
 .wx{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}.wx th{text-align:left;font-weight:700;color:var(--mut);padding:3px 4px 3px 0;border-bottom:1px solid var(--line)}.wx td{padding:3px 4px 3px 0;border-bottom:1px solid var(--line)}
-.ochk{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0 8px}.ochk input{width:20px;height:20px}
+.ochk{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0 8px}.ochk input{flex:0 0 auto;width:22px;height:22px;padding:0;margin:0}
 .note{font-size:14px;color:var(--mut);margin-top:18px}
 .err{color:var(--red)}
 .empty{padding:24px 0;color:var(--mut)}
@@ -228,6 +228,7 @@ const Vec=L.Layer.extend({
   onAdd(m){this._m=m;this._g=L.geoJSON(null,{style:this.style,interactive:false}).addTo(m);this._f=()=>this._draw();m.on('moveend',this._f);this._draw()},
   onRemove(m){m.off('moveend',this._f);m.removeLayer(this._g);this._seq=(this._seq||0)+1},
   _draw(){const m=this._m,b=m.getBounds(),seq=this._seq=(this._seq||0)+1;
+    if(offMode()){this._g.clearLayers();return}
     const off=(b.getEast()-b.getWest())/m.getSize().x;
     const u=GEO+this.path+'/query?'+new URLSearchParams({where:'1=1',geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:this.fields,returnGeometry:true,outSR:4326,maxAllowableOffset:off.toFixed(6),geometryPrecision:5,f:'geojson'});
     fetch(u).then(r=>r.json()).then(j=>{if(seq!==this._seq||!j.features)return;this._g.clearLayers();this._g.addData(j);if(this.o.labels)this._label()}).catch(()=>{})},
@@ -239,6 +240,7 @@ const EVec=L.Layer.extend({
   onAdd(m){this._m=m;this._g=L.featureGroup().addTo(m);this._f=()=>this._draw();m.on('moveend',this._f);setTimeout(this._f,0)},
   onRemove(m){m.off('moveend',this._f);m.removeLayer(this._g);this._seq=(this._seq||0)+1;hint()},
   _draw(){const m=this._m;if(!m||!m.hasLayer(this))return;const seq=this._seq=(this._seq||0)+1;
+    if(offMode()){this._g.clearLayers();return}
     if(m.getZoom()<this.o.minZoom){this._g.clearLayers();hint();return}hint();
     const b=m.getBounds(),off=(b.getEast()-b.getWest())/m.getSize().x;
     const u=this.url+'/query?'+new URLSearchParams({where:this.where,geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:this.fields,returnGeometry:true,outSR:4326,maxAllowableOffset:(off/2).toFixed(7),geometryPrecision:6,f:'json'});
@@ -672,7 +674,7 @@ async function lookup(lat,lng,acc){
    line('Fishing zone',bad(r.fish)?errTxt(r.fish):(fish?'Fish Management Zone '+esc(last.fish)+' <span class="src">Check the Alberta sportfishing regulations for this zone and the water body.</span>':'Not in a fish management zone'),S.fish)+
    `<div class="sec f">Field preview</div>`+
    line('Trapline area',bad(r.fur)?errTxt(r.fur):(fur?esc(last.fur)+' <span class="src">The province does not publish the licence holder\'s name.</span>':'Not in a registered fur management area'),S.fur)+
-   line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
+   line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. Areas saved for offline use show them with no signal, but licence details need one. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
     <div class="sec">Saved spots</div><ul id="saved"></ul>`;
   $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();showFiles();fillHosp(lat,lng);fillWx(lat,lng);renderEm();
@@ -856,7 +858,9 @@ function offLayer(key){const g=L.layerGroup();
 function offLabels(){const z=map.getZoom();Object.values(OFF.grp).forEach(g=>g.eachLayer(l=>{if(!l._lab)return;const t=l._lab(l.feature.properties);
   if(t&&!l.getTooltip())l.bindTooltip(String(t),{permanent:true,direction:'center',className:'lbl'});else if(!t&&l.getTooltip())l.unbindTooltip()}));void z}
 let offBaseSwapped=null;
+let offWas=offMode();
 function offSync(rebuild){const on=offMode()&&OFF.list.length>0;
+  if(offWas!==offMode()){offWas=offMode();OV.forEach(([,,l])=>(l instanceof L.LayerGroup?l.getLayers():[l]).forEach(x=>{if(x._draw&&x._m&&map.hasLayer(x))x._draw()}))}
   if(rebuild){Object.values(OFF.grp).forEach(g=>map.removeLayer(g));OFF.grp={}}
   Object.keys({...OMAP,...OAER}).forEach(k=>{const want=on&&OVK[k]&&map.hasLayer(OVK[k]);
     if(want&&!OFF.grp[k])OFF.grp[k]=offLayer(k);if(OFF.grp[k]){if(want&&!map.hasLayer(OFF.grp[k]))OFF.grp[k].addTo(map);if(!want&&map.hasLayer(OFF.grp[k]))map.removeLayer(OFF.grp[k])}});
@@ -891,12 +895,11 @@ async function offSave(bounds,name,id){if(OFF.busy)return;if(!navigator.onLine){
     const W=Math.max(1,(a.b[3]-a.b[1])*111320*Math.cos((a.b[0]+a.b[2])/2*rad)),H=Math.max(1,(a.b[2]-a.b[0])*110570),s=Math.max(W,H)/2048,sx=Math.max(256,Math.round(W/Math.max(s,3))),sy=Math.max(256,Math.round(H/Math.max(s,3)));
     for(const [k,ly] of Object.entries(OAER)){step(`Saving ${name}: ${k==='wells'?'wells':k==='pipe'?'pipelines':'facilities'}…`);
       const u=AER+'/export?'+new URLSearchParams({bbox:[a.b[1],a.b[0],a.b[3],a.b[2]].join(','),bboxSR:4326,imageSR:3857,size:sx+','+sy,format:'png32',transparent:true,layers:'show:'+ly,f:'image'});
-      try{const r=await fetch(u,{mode:'no-cors'});await c.put(u,r);a.img[k]={u};a.tiles.push(u)}catch(e){miss.push(k==='wells'?'wells':k==='pipe'?'pipelines':'facilities')}}
+      try{let r;try{r=await fetch(u,{mode:'cors'});if(!r.ok)throw 0}catch(e){r=await fetch(u,{mode:'no-cors'})}await c.put(u,r);a.img[k]={u};a.tiles.push(u)}catch(e){miss.push(k==='wells'?'wells':k==='pipe'?'pipelines':'facilities')}}
     step(`Saving ${name}: hospitals and weather…`);try{await medData()}catch(e){miss.push('the hospital list')}
     try{await wxGet((a.b[0]+a.b[2])/2,(a.b[1]+a.b[3])/2)}catch(e){miss.push('the weather forecast')}
     await ost('readwrite',s=>s.put(a));const i=OFF.list.findIndex(x=>x.id===a.id);if(i>=0)OFF.list[i]=a;else OFF.list.unshift(a);
-    let mb='';try{const e=await navigator.storage.estimate();mb=` The app now uses about ${Math.round(e.usage/1048576)} MB on this phone.`}catch(e){}
-    OFF.msg=`Saved ${name} for offline use: base map to zoom ${maxZ}, land layers, wells and pipelines, hospitals and the forecast.`+(miss.length?` Not saved: ${[...new Set(miss)].join(', ')}.`:'')+mb;
+    const m=[...new Set(miss)];OFF.msg=`Saved ${name} for offline use, with the base map down to zoom ${maxZ}.`+(m.length?` These didn't save: ${m.join(', ')}. You can tap Update later to try again.`:' The land layers, land report, wells and pipelines, hospitals and the forecast are all saved.');
     offSync(true)}catch(e){OFF.msg='Could not save '+name+': '+e.message+'.'}
   OFF.busy=false;showFiles()}
 async function offDelete(id){const a=OFF.list.find(x=>x.id===id);if(!a||!confirm('Delete the saved offline maps for '+a.name+'?'))return;
@@ -935,15 +938,16 @@ function wxHtml(j,lat,lng){const c=j.current,H=j.hourly,D=j.daily,now=Date.now()
   const age=Math.round((now-j._at)/60000),far=hav(j._lat,j._lng,lat,lng);
   let h='';
   if(c&&age<90)h+=`<p><b>${Math.round(c.temperature_2m)}°C</b>, ${esc(WXC[c.weather_code]||'')}. Feels like ${Math.round(c.apparent_temperature)}°C.<br>Wind ${Math.round(c.wind_speed_10m)} km/h from the ${wdir(c.wind_direction_10m)}, gusts to ${Math.round(c.wind_gusts_10m)} km/h.</p>`;
+  const pp=H&&H.precipitation_probability&&H.precipitation_probability.some(v=>v!=null);
   const rows=[];if(H)for(let i=0;i<H.time.length&&rows.length<8;i++){const t=Date.parse(H.time[i]+':00Z')-(j.utc_offset_seconds||0)*1000;if(t<now-36e5||(+H.time[i].slice(11,13))%3)continue;
-    rows.push(`<tr><td>${new Date(H.time[i]+':00Z').toLocaleString('en-CA',{timeZone:'UTC',weekday:'short',hour:'numeric'})}</td><td>${Math.round(H.temperature_2m[i])}°</td><td>${Math.round(H.wind_speed_10m[i])} ${wdir(H.wind_direction_10m[i])}</td><td>${Math.round(H.wind_gusts_10m[i])}</td><td>${H.precipitation_probability&&H.precipitation_probability[i]!=null?H.precipitation_probability[i]+'%':''}</td></tr>`)}
-  if(rows.length)h+=`<table class="wx"><tr><th>Next 24 h</th><th>Temp</th><th>Wind km/h</th><th>Gust</th><th>Precip</th></tr>${rows.join('')}</table>`;
+    rows.push(`<tr><td>${new Date(H.time[i]+':00Z').toLocaleString('en-CA',{timeZone:'UTC',weekday:'short',hour:'numeric'})}</td><td>${Math.round(H.temperature_2m[i])}°</td><td>${Math.round(H.wind_speed_10m[i])} ${DIRS[Math.round(((H.wind_direction_10m[i]%360)+360)%360/45)%8]}</td><td>${Math.round(H.wind_gusts_10m[i])}</td><td>${pp?(H.precipitation_probability[i]!=null?H.precipitation_probability[i]+'%':''):((H.precipitation&&H.precipitation[i])||0).toFixed(1)+' mm'}</td></tr>`)}
+  if(rows.length)h+=`<table class="wx"><tr><th>Next 24 h</th><th>Temp</th><th>Wind km/h</th><th>Gust</th><th>${pp?'Chance':'Precip'}</th></tr>${rows.join('')}</table>`;
   if(D)h+=`<table class="wx"><tr><th>Day</th><th>High / low</th><th>Wind / gust</th><th>Precip</th></tr>${D.time.map((d,i)=>`<tr><td>${new Date(d+'T12:00Z').toLocaleDateString('en-CA',{timeZone:'UTC',weekday:'short',day:'numeric'})}</td><td>${Math.round(D.temperature_2m_max[i])}° / ${Math.round(D.temperature_2m_min[i])}°</td><td>${Math.round(D.wind_speed_10m_max[i])} / ${Math.round(D.wind_gusts_10m_max[i])}</td><td>${(D.precipitation_sum[i]||0).toFixed(1)} mm ${esc(WXC[D.weather_code[i]]||'')}</td></tr>`).join('')}</table>`;
   h+=`<span class="src">${age>=90?`<b>Saved forecast from ${new Date(j._at).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</b>${far>1?`, for a spot ${far.toFixed(0)} km away`:''}. `:''}Model forecast from Open-Meteo using Environment and Climate Change Canada's GEM model, not an official forecast. Check Environment Canada for warnings before lifts, blasting or ice work.</span>`;
   return h}
 function fillWx(lat,lng){const el=$('wx');if(!el)return;const same=()=>last&&last.lat===lat&&last.lng===lng;
   const saved=()=>{const s=wxStore().map(x=>({x,d:hav(x._lat,x._lng,lat,lng)})).filter(o=>o.d<=30).sort((a,b)=>a.d-b.d)[0];return s&&s.x};
-  if(offMode()){const s=saved();el.innerHTML=s?wxHtml(s,lat,lng):'<span class="src">No signal. Weather needs a connection, or an area saved for offline use while you had one.</span>';return}
+  if(offMode()){const s=saved();el.innerHTML=s?wxHtml(s,lat,lng):'<span class="src">'+(navigator.onLine?'Using saved maps, and no forecast was saved near here.':'No signal. The forecast needs a signal, or an area saved for offline use while you had one.')+'</span>';return}
   wxGet(lat,lng).then(j=>{if(same()){el.innerHTML=wxHtml(j,lat,lng);last.wx=j}}).catch(e=>{if(!same())return;const s=saved();el.innerHTML=s?wxHtml(s,lat,lng):'<span class="err">The forecast did not load ('+esc(e.message||'no answer')+'). Try again in a minute.</span>'})}
 
 showSaved();
