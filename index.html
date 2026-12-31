@@ -45,6 +45,8 @@ ul{margin:4px 0 0;padding-left:18px}
 .kl{list-style:none;padding:0}.kl li{padding:8px 0;border-top:1px solid var(--line)}.kb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kb button{min-height:38px;font-size:14px}
 .kmsg{font-size:14px;margin:6px 0}.kc{color:#666;font-size:11px}
 .kpop{font-size:13px;line-height:1.35;max-height:260px;overflow:auto}.kpop .kd{margin:4px 0;white-space:normal}.kpop table{border-collapse:collapse;margin:4px 0}.kpop td{border-top:1px solid #ddd;padding:2px 6px 2px 0;vertical-align:top}.kpop td:first-child{color:#555}.kpop .src{font-size:11px;color:#666}.kpop button{min-height:36px;font-size:13px;margin-top:6px;background:#fff;color:#111;border-color:#111}
+.wx{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}.wx th{text-align:left;font-weight:700;color:var(--mut);padding:3px 4px 3px 0;border-bottom:1px solid var(--line)}.wx td{padding:3px 4px 3px 0;border-bottom:1px solid var(--line)}
+.ochk{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0 8px}.ochk input{width:20px;height:20px}
 .note{font-size:14px;color:var(--mut);margin-top:18px}
 .err{color:var(--red)}
 .empty{padding:24px 0;color:var(--mut)}
@@ -161,7 +163,9 @@ const $=id=>document.getElementById(id);
 const rep=$('report');
 const today=()=>{const d=new Date();return d.toLocaleDateString('en-CA')+' '+d.toLocaleTimeString('en-CA',{hour:'2-digit',minute:'2-digit'})};
 
+function offMode(){return !navigator.onLine||localStorage.getItem('qs.useSaved')==='1'}
 async function q(path,params){
+  if(offMode())return offQ(path,params);
   const u=GEO+path+'/query?'+new URLSearchParams({...params,f:'json'});
   const r=await fetch(u);
   if(!r.ok)throw new Error('HTTP '+r.status);
@@ -180,6 +184,7 @@ async function layerInfo(path){
   return meta[path];
 }
 async function src(path,label){
+  if(offMode()){const a=OFF.list.find(x=>last0&&inB(x,last0[0],last0[1]))||OFF.list[0];return 'Saved for offline use'+(a?' on '+esc(a.at):'')+' from the Government of Alberta map service, '+esc(label||'')+'.'}
   const m=await layerInfo(path);
   return 'Government of Alberta map service, '+esc(label||m.name)+(m.date?', data updated '+m.date:', update date not published')+'. Read '+today().replace(/\.$/,'')+'.';
 }
@@ -211,6 +216,7 @@ const Exp=L.Layer.extend({
   onAdd(m){this._m=m;this._f=()=>this._draw();m.on('moveend',this._f);this._draw()},
   onRemove(m){m.off('moveend',this._f);if(this._o)m.removeLayer(this._o);this._o=null;hint()},
   _draw(){const m=this._m;
+    if(offMode()){if(this._o)m.removeLayer(this._o);this._o=null;return}
     if(m.getZoom()<this.o.minZoom){if(this._o)m.removeLayer(this._o);this._o=null;hint();return}
     const b=m.getBounds(),sz=m.getSize();
     const u=this.base+'/export?'+new URLSearchParams({bbox:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),bboxSR:4326,imageSR:3857,size:sz.x+','+sz.y,format:'png32',transparent:true,layers:'show:'+this.layers,f:'image'});
@@ -246,11 +252,11 @@ const EVec=L.Layer.extend({
 // hospitals and clinics map layer (OpenStreetMap, cached on the phone for a week)
 const MKEY='qs.med.v2';let medAll=null,medP=null;
 function medData(){if(medAll)return Promise.resolve(medAll);
-  try{const c=JSON.parse(localStorage.getItem(MKEY)||'null');if(c&&Date.now()-c.t<7*864e5&&c.d&&c.d.length){medAll=c.d;return Promise.resolve(medAll)}}catch(e){}
+  let stale=null;try{const c=JSON.parse(localStorage.getItem(MKEY)||'null');if(c&&c.d&&c.d.length){if(Date.now()-c.t<7*864e5||offMode()){medAll=c.d;return Promise.resolve(medAll)}stale=c.d}}catch(e){}
   return medP=medP||overpass('[out:json][timeout:90];nwr["amenity"~"^(hospital|clinic|doctors)$"](48.99,-120.1,60.01,-109.9);out center tags;',60000).then(j=>{
     medAll=(j.elements||[]).map(medOf).filter(h=>h.lat&&h.er!=='no');
     try{localStorage.setItem(MKEY,JSON.stringify({t:Date.now(),d:medAll}))}catch(e){}
-    return medAll}).finally(()=>{medP=null})}
+    return medAll}).catch(e=>{if(stale){medAll=stale;return medAll}throw e}).finally(()=>{medP=null})}
 const hIcon=h=>L.divIcon({className:'',html:`<div class="hi${h.er==='yes'?' er':''}">H</div>`,iconSize:[22,22],iconAnchor:[11,11],popupAnchor:[0,-10]});
 function medPop(h,i){const d=last?hav(last.lat,last.lng,h.lat,h.lng):null;
   return `<div class="aer"><b>${esc(h.name)}</b><div><span>Type:</span> ${esc(h.kind)}</div>${h.hosp?`<div>${h.er==='yes'?'Emergency department listed':'Emergency department not listed'}</div>`:''}${h.addr?`<div><span>Address:</span> ${esc(h.addr)}</div>`:''}${h.phone?`<div><span>Phone:</span> <a href="tel:${esc(h.phone.replace(/[^\d+]/g,''))}">${esc(h.phone)}</a></div>`:''}`+
@@ -338,7 +344,7 @@ function aerHtml(res,max){const seen=new Set(),items=[];for(const r of res){cons
   return '<div class="aer">'+items.map(it=>`<div class="it"><b>${esc(it.kind)}: ${esc(it.title)}</b>${it.rows.map(([k,v])=>`<div><span>${esc(k)}:</span> ${esc(v)}</div>`).join('')}</div>`).join('')+more+
     `<div class="src">Alberta Energy map service (Alberta Energy Regulator records), read ${esc(today().replace(/\.$/,''))}. This is the licensee the regulator lists, not land title or a line locate.</div></div>`}
 // tap (phone) or click: popup with what is under your finger
-function aerPopup(ll){aerIdentify(ll,12).then(res=>{if(res===null){L.popup({maxWidth:280}).setLatLng(ll).setContent('<div class="aer">The Alberta Energy map service did not answer. Try again in a minute.</div>').openOn(map);return}
+function aerPopup(ll){aerIdentify(ll,12).then(res=>{if(res===null){L.popup({maxWidth:280}).setLatLng(ll).setContent('<div class="aer">'+(offMode()?'Licence details for wells and pipelines need a signal.':'The Alberta Energy map service did not answer. Try again in a minute.')+'</div>').openOn(map);return}
   const h=aerHtml(res,4);if(h)L.popup({maxWidth:300,autoPanPaddingTopLeft:[10,70]}).setLatLng(ll).setContent(h).openOn(map)})}
 // hover on a computer
 if(window.matchMedia&&matchMedia('(hover: hover) and (pointer: fine)').matches){
@@ -428,7 +434,7 @@ function medNear(d,lat,lng,hosp,maxKm){const seen=new Set();
   return d.filter(h=>h.hosp===hosp&&okMed(h)).map(h=>({...h,km:hav(lat,lng,h.lat,h.lng)})).filter(h=>h.km<=maxKm).sort((a,b)=>a.km-b.km)
    .filter(h=>!seen.has(h.name+h.kind)&&seen.add(h.name+h.kind))}
 function medQ(lat,lng,hosp,maxKm,qy){
-  if(medAll)return Promise.resolve(medNear(medAll,lat,lng,hosp,maxKm));
+  if(medAll||offMode())return medData().then(d=>medNear(d,lat,lng,hosp,maxKm));
   return overpass(qy).then(j=>parseMed(j,lat,lng).filter(h=>h.hosp===hosp&&okMed(h))).catch(e=>medData().then(d=>medNear(d,lat,lng,hosp,maxKm),()=>{throw e}))}
 const hospQ=(lat,lng)=>medQ(lat,lng,true,200,`[out:json][timeout:25];nwr["amenity"="hospital"](around:200000,${lat},${lng});out center tags 80;`);
 const clinQ=(lat,lng)=>medQ(lat,lng,false,60,`[out:json][timeout:25];(nwr["amenity"="clinic"](around:60000,${lat},${lng});nwr["amenity"="doctors"](around:60000,${lat},${lng}););out center tags 60;`);
@@ -586,7 +592,9 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('pv').cl
 
 // the report
 let last=null;
+let last0=null;
 async function lookup(lat,lng,acc){
+  last0=[lat,lng];
   setPin(lat,lng);if(rline){map.removeLayer(rline);rline=null}
   rep.innerHTML='<div class="empty"><strong>Looking up '+lat.toFixed(5)+', '+lng.toFixed(5)+'…</strong></div>';
   const get=(p,par)=>q(p,par).then(j=>j.features||[]);
@@ -608,7 +616,7 @@ async function lookup(lat,lng,acc){
   const S={lsd:await src(L_LSD,'Alberta Township System legal subdivision grid'),mun:await src(L_MUN+'3','municipal boundaries'),ind:await src(L_IND+'1','Indigenous lands (reserves, Métis Settlements, treaty boundaries)'),wmu:await src(L_WMU,'Wildlife Management Units'),fur:await src(L_FUR,'Registered Fur Management Areas'),fish:await src(L_FISH+'4','Fish Management Zones'),park:await src(L_PARK,'Parks and Protected Areas of Alberta, including national parks'),hrv:await src(L_HRV,'Listing of Historic Resources'),mil:await src(L_MIL+'3','Department of National Defence military bases and air weapons range')};
   const bad=v=>v&&v.err;
   const failed=Object.values(r).filter(bad);
-  if(failed.length===Object.keys(r).length){rep.innerHTML='<div class="empty"><strong>The Alberta map services did not answer.</strong>'+esc(failed[0].err)+'. If this page is open inside another app, open it in your phone browser instead.</div>';return}
+  if(failed.length===Object.keys(r).length){rep.innerHTML=offMode()?'<div class="empty"><strong>No signal, and this spot is outside your saved areas.</strong>Open the KMZ tab and save an area for offline use while you have a signal.</div><div class="sec">Weather</div><div id="wx"></div>':'<div class="empty"><strong>The Alberta map services did not answer.</strong>'+esc(failed[0].err)+'. If this page is open inside another app, open it in your phone browser instead.</div>';if(offMode()){last={lat,lng};fillWx(lat,lng)}return}
 
   // land description
   let lld='Outside the Alberta Township System',qtr='';
@@ -650,6 +658,7 @@ async function lookup(lat,lng,acc){
    line('Nearest hospital','<span id="hosp">Looking up…</span>','')+
    line('Nearest medical facility','<span id="med">Looking up…</span>','')+
    line('Other hospitals','<span id="hosp2">Looking up…</span>','')+
+   `<div class="sec">Weather at this spot</div><div id="wx"><span class="src">Loading the forecast…</span></div>`+
    `<div class="sec">Free report</div>`+
    line('Land description',esc(lld),S.lsd)+
    line('County or MD',bad(r.mun)?errTxt(r.mun):munTxt+(mun&&(onRes.length||met.length)?' <span class="src">The pin is on reserve or settlement land, which the county does not govern. The county shown is the one around it.</span>':''),S.mun)+
@@ -666,7 +675,7 @@ async function lookup(lat,lng,acc){
    line('Wells and pipelines','On the map: open the layers button, turn on Wells, Pipelines or Facilities and zoom in close. Tap one (or hover on a computer) to see its licensee, licence and status. <span class="src">Alberta Energy and Alberta Energy Regulator map service. Not a line locate.</span>','')+
    `<p class="note">For planning only. This is not a land survey or a line locate. Request a locate before any ground disturbance. Landowner names need a paid title search, which comes later as an add-on.</p>
     <div class="sec">Saved spots</div><ul id="saved"></ul>`;
-  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();showFiles();fillHosp(lat,lng);renderEm();
+  $('copy').onclick=copy;$('save').onclick=save;$('share').onclick=share;$('emopen').onclick=openEm;showSaved();showFiles();fillHosp(lat,lng);fillWx(lat,lng);renderEm();
 }
 
 function text(x){return [x.lld,(x.qtr?x.qtr+' · ':'')+x.lat.toFixed(5)+', '+x.lng.toFixed(5),
@@ -781,13 +790,13 @@ function kZoom(id){const l=KF.lay[id];if(!l)return;if(!map.hasLayer(l))l.addTo(m
 const kPick=()=>$('kfile').click();
 function showFiles(){const el=$('kjin');if(!el)return;
   const row=r=>`<li class="${r.on?'on':''}"><button type="button" class="pick" data-a="s" data-id="${r.id}"><b>${esc(r.name)}${r.on?'<span class="onb">On the map</span>':''}</b><span class="src">${r.count} point${r.count===1?'':'s'}${r.photos?` · ${r.photos} photo${r.photos===1?'':'s'}`:''} · added ${esc(r.at)}</span></button>`+
-    `<span class="kb">${r.on?`<button type="button" data-a="t" data-id="${r.id}">Take off the map</button>`:`<button type="button" data-a="a" data-id="${r.id}">Add to the map</button>`}<button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`;
+    `<span class="kb">${r.on?`<button type="button" data-a="t" data-id="${r.id}">Take off the map</button>`:`<button type="button" data-a="a" data-id="${r.id}">Add to the map</button>`}<button type="button" data-a="o" data-id="${r.id}">Save offline</button><button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`;
   el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+
    '<div class="acts"><button type="button" class="pri" id="kimp">Import KMZ or KML</button></div>'+
    (KF.list.length?'<p class="src">Tap a job to show just that job on the map. Use Add to the map to show more than one at a time. Photo sets you send from the Camera with Open on the map are kept here too.</p><ul class="kj">'+KF.list.map(row).join('')+'</ul>'
-     :'<p class="src">No KMZ jobs yet. Import a KMZ or KML file, or take photos with the Camera and tap Open on the map. Jobs are kept on this phone, not uploaded anywhere.</p>');
-  $('kimp').onclick=kPick;
-  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='s')kSelect(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l&&map.hasLayer(l))map.removeLayer(l)}if(a==='a'){const l=KF.lay[id];if(l&&!map.hasLayer(l))l.addTo(map)}})}
+     :'<p class="src">No KMZ jobs yet. Import a KMZ or KML file, or take photos with the Camera and tap Open on the map. Jobs are kept on this phone, not uploaded anywhere.</p>')+offHtml();
+  $('kimp').onclick=kPick;offBind(el);
+  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='s')kSelect(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l&&map.hasLayer(l))map.removeLayer(l)}if(a==='a'){const l=KF.lay[id];if(l&&!map.hasLayer(l))l.addTo(map)}if(a==='o')offSaveJob(id)})}
 $('kfile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';kImport(f)};
 $('kjb').onclick=()=>{kMsg='';showFiles();$('kj').classList.add('on');$('kjx').focus()};
 $('kjx').onclick=()=>{$('kj').classList.remove('on');$('kjb').focus()};
@@ -799,6 +808,143 @@ kAll().then(a=>{a.sort((x,y)=>y.id.localeCompare(x.id));const want=new URLSearch
   a.forEach(r=>{if(kAttach(r,r.on||r.id===want))KF.list.push(r)});
   const r=want&&KF.list.find(x=>x.id===want);if(r){history.replaceState(null,'',location.pathname);kSelect(r.id)}
   showFiles()}).catch(()=>showFiles());
+
+// ---- Offline maps: save an area's base map, layers and land data on this phone ----
+// Base map: Natural Resources Canada's Canada Base Map (Open Government Licence - Canada).
+// OpenStreetMap's tile policy and Esri's imagery terms don't allow saving their tiles, so those stay online only.
+const CBMT='https://maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/';
+const cbG=CBMT+'CBMT_CBCT_GEOM_3857/MapServer/tile/{z}/{y}/{x}',cbT=CBMT+'CBMT_TXT_3857/MapServer/tile/{z}/{y}/{x}';
+const cbmt=L.layerGroup([L.tileLayer(cbG,{maxNativeZoom:15,maxZoom:18,crossOrigin:'anonymous',attribution:'Base map &copy; Natural Resources Canada'}),L.tileLayer(cbT,{maxNativeZoom:15,maxZoom:18,crossOrigin:'anonymous'})]);
+layersCtl.addBaseLayer(cbmt,'Canada map (saves offline)');
+const OFFC='qs-off-v1',UKEY='qs.useSaved';
+const OFF={db:null,list:[],grp:{},msg:'',busy:false};
+
+function odb(){if(OFF.db)return Promise.resolve(OFF.db);return new Promise((res,rej)=>{if(!window.indexedDB)return rej(new Error('no storage'));const r=indexedDB.open('qs.off',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('a',{keyPath:'id'});r.onsuccess=()=>{OFF.db=r.result;res(OFF.db)};r.onerror=()=>rej(r.error)})}
+function ost(mode,fn){return odb().then(db=>new Promise((res,rej)=>{const t=db.transaction('a',mode),q=fn(t.objectStore('a'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}))}
+// what gets saved: the same Government of Alberta layers the report reads (Open Government Licence - Alberta;
+// the historic resources listing is under Alberta's non-commercial licence)
+const OPATHS=[[L_LSD,.00001],[L_MUN+'3',.0002],[L_MUN+'1',.0002],[L_MUN+'2',.0002],[L_MUN+'0',.0002],[L_IND+'0',.0002],[L_IND+'2',.0003],[L_WMU,.0002],[L_FUR,.0002],[L_FISH+'4',.0002],[L_PARK,.0001],[L_HRV,.00002],[L_MIL+'1',.0002],[L_MIL+'3',.0002]];
+const OAER={wells:'3,9',pipe:'10',fac:'11'};
+const bArr=b=>[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];
+const inB=(a,lat,lng,pad=0)=>lat>=a.b[0]-pad&&lat<=a.b[2]+pad&&lng>=a.b[1]-pad&&lng<=a.b[3]+pad;
+// answer a point query from the saved data, so the land report works with no signal
+function offQ(path,params){const [lng,lat]=String(params.geometry||'').split(',').map(Number);
+  const dist=+params.distance||0,areas=OFF.list.filter(a=>inB(a,lat,lng));
+  if(!areas.length)return Promise.reject(new Error('no signal, and this spot is outside your saved offline areas'));
+  const seen=new Set(),out=[];
+  for(const a of (dist?OFF.list:areas)){const fs=a.data&&a.data[path];if(!fs)continue;
+    for(const f of fs){const g=f.geometry;if(!g||!g.rings)continue;let hit;
+      if(dist){hit=nearest(lat,lng,g.rings).km*1000<=dist}else{let c=0;for(const r of g.rings)if(inRing([lng,lat],r))c++;hit=c%2===1}
+      if(!hit)continue;const k=JSON.stringify(f.attributes);if(seen.has(k))continue;seen.add(k);
+      out.push(params.returnGeometry?f:{attributes:f.attributes})}}
+  return Promise.resolve({features:out})}
+// draw saved layers when there's no signal
+const PST={};OV.forEach(([k,,l])=>{const v=l instanceof L.LayerGroup?l.getLayers():[l];v.forEach(x=>{if(x.path)PST[x.path]={style:x.style,labels:x.o&&x.o.labels}})});
+PST[L_HRV]={style:()=>({color:'#1565c0',weight:1,fillColor:'#42a5f5',fillOpacity:.3}),labels:p=>map.getZoom()>=13?'HRV '+p.HRV+(p.CATEGORY||''):''};
+PST[L_IND+'0']={style:()=>({color:'#6d4c41',weight:2,fillColor:'#a1887f',fillOpacity:.25}),labels:p=>p.METIS_NAME};
+PST[L_IND+'1']={style:()=>({color:'#6d4c41',weight:2,fillColor:'#8d6e63',fillOpacity:.3}),labels:p=>p.IRES_NAME};
+PST[L_LSD]={style:()=>({color:'#111',weight:.7,fill:false}),labels:p=>map.getZoom()>=15?String(p.LSD||''):''};
+const OMAP={treaty:[L_IND+'2'],mun:[L_MUN+'3',L_MUN+'1',L_MUN+'2',L_MUN+'0'],park:[L_PARK],hrv:[L_HRV],mil:[L_MIL+'1',L_MIL+'3'],wmu:[L_WMU],fish:[L_FISH+'4'],res:[L_IND+'0',L_IND+'1'],qtr:[L_LSD]};
+function offLayer(key){const g=L.layerGroup();
+  (OMAP[key]||[]).forEach(p=>{const st=PST[p]||{style:()=>({color:'#333',weight:1})};const seen=new Set();
+    OFF.list.forEach(a=>(a.data&&a.data[p]||[]).forEach(f=>{if(!f.geometry||!f.geometry.rings)return;const k=JSON.stringify(f.attributes);if(seen.has(k)&&p!==L_LSD)return;seen.add(k);
+      const pr={properties:f.attributes};const pl=L.polygon(rings(f.geometry),{...st.style(pr),interactive:false});
+      if(st.labels){pl.feature=pr;pl._lab=st.labels}g.addLayer(pl)}))});
+  if(OAER[key])OFF.list.forEach(a=>{const im=a.img&&a.img[key];if(im)g.addLayer(L.imageOverlay(im.u,[[a.b[0],a.b[1]],[a.b[2],a.b[3]]],{opacity:.9,interactive:false}))});
+  return g}
+function offLabels(){const z=map.getZoom();Object.values(OFF.grp).forEach(g=>g.eachLayer(l=>{if(!l._lab)return;const t=l._lab(l.feature.properties);
+  if(t&&!l.getTooltip())l.bindTooltip(String(t),{permanent:true,direction:'center',className:'lbl'});else if(!t&&l.getTooltip())l.unbindTooltip()}));void z}
+let offBaseSwapped=null;
+function offSync(rebuild){const on=offMode()&&OFF.list.length>0;
+  if(rebuild){Object.values(OFF.grp).forEach(g=>map.removeLayer(g));OFF.grp={}}
+  Object.keys({...OMAP,...OAER}).forEach(k=>{const want=on&&OVK[k]&&map.hasLayer(OVK[k]);
+    if(want&&!OFF.grp[k])OFF.grp[k]=offLayer(k);if(OFF.grp[k]){if(want&&!map.hasLayer(OFF.grp[k]))OFF.grp[k].addTo(map);if(!want&&map.hasLayer(OFF.grp[k]))map.removeLayer(OFF.grp[k])}});
+  if(on){offLabels();if(!map.hasLayer(cbmt)&&(map.hasLayer(osm)||map.hasLayer(sat))){offBaseSwapped=map.hasLayer(sat)?sat:osm;map.removeLayer(offBaseSwapped);cbmt.addTo(map)}}
+  else if(offBaseSwapped&&map.hasLayer(cbmt)&&navigator.onLine){map.removeLayer(cbmt);offBaseSwapped.addTo(map);offBaseSwapped=null}}
+map.on('overlayadd overlayremove',()=>offSync());map.on('zoomend',()=>{if(Object.keys(OFF.grp).length)offLabels()});
+addEventListener('online',()=>{offSync();showFiles()});addEventListener('offline',()=>{offSync();showFiles()});
+// tiles to save for an area: zoom 6 up to 15, fewer zoom levels if the area is big
+const t2x=(lng,z)=>Math.floor((lng+180)/360*2**z),t2y=(lat,z)=>{const r=lat*rad;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
+function tileList(a,maxZ){const out=[];for(let z=6;z<=maxZ;z++){const x0=t2x(a.b[1],z),x1=t2x(a.b[3],z),y0=t2y(a.b[2],z),y1=t2y(a.b[0],z);
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(const t of [cbG,cbT])out.push(t.replace('{z}',z).replace('{y}',y).replace('{x}',x))}return out}
+const TMAX=3000;
+async function pool(items,n,fn){let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<items.length){const k=i++;await fn(items[k],k)}}))}
+async function offQuery(path,a,off){const pad=path===L_IND+'1'?0:0;void pad;let fs=[],start=0;
+  for(let page=0;page<20;page++){const j=await q(path,{where:'1=1',geometry:[a.b[1],a.b[0],a.b[3],a.b[2]].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,maxAllowableOffset:off,geometryPrecision:6,resultOffset:start,resultRecordCount:1000});
+    fs=fs.concat(j.features||[]);if(!j.exceededTransferLimit||!(j.features||[]).length)break;start+=j.features.length}
+  return fs}
+async function offSave(bounds,name,id){if(OFF.busy)return;if(!navigator.onLine){OFF.msg='Saving needs a signal. Save areas before you head out.';showFiles();return}
+  const a={id:id||'o'+Date.now(),name,b:bArr(bounds),at:today().replace(/\.$/,''),data:{},img:{},tiles:[]};
+  let maxZ=15;while(maxZ>12&&tileList(a,maxZ).length>TMAX)maxZ--;
+  const tiles=tileList(a,maxZ);if(tiles.length>TMAX){OFF.msg='That area is too big to save in one go. Zoom in closer, or save it in smaller pieces.';showFiles();return}
+  OFF.busy=true;const step=t=>{OFF.msg=t;showFiles()};const miss=[];
+  try{const c=await caches.open(OFFC);let done=0,bad=0;
+    await pool(tiles,4,async u=>{try{if(!(await c.match(u))){const r=await fetch(u,{mode:'cors'});if(r.ok)await c.put(u,r);else bad++}}catch(e){bad++}
+      if(++done%40===0||done===tiles.length)step(`Saving ${name}: map ${done} of ${tiles.length}…`)});
+    a.tiles=tiles;a.maxZ=maxZ;if(bad>tiles.length/10)miss.push('part of the base map');
+    let n=0;for(const [p,off] of OPATHS){step(`Saving ${name}: land layers ${++n} of ${OPATHS.length + 1}…`);try{a.data[p]=await offQuery(p,a,off)}catch(e){miss.push(p===L_HRV?'historic resources':p===L_LSD?'the land description grid':'a land layer')}}
+    // reserves within 100 km, for the report's nearby reserves list
+    step(`Saving ${name}: nearby reserves…`);
+    try{const w={b:[a.b[0]-.95,a.b[1]-1.5,a.b[2]+.95,a.b[3]+1.5]};a.data[L_IND+'1']=await offQuery(L_IND+'1',w,.001)}catch(e){miss.push('nearby reserves')}
+    // wells, pipelines and facilities as one picture each for the area (licence details need a signal)
+    const W=Math.max(1,(a.b[3]-a.b[1])*111320*Math.cos((a.b[0]+a.b[2])/2*rad)),H=Math.max(1,(a.b[2]-a.b[0])*110570),s=Math.max(W,H)/2048,sx=Math.max(256,Math.round(W/Math.max(s,3))),sy=Math.max(256,Math.round(H/Math.max(s,3)));
+    for(const [k,ly] of Object.entries(OAER)){step(`Saving ${name}: ${k==='wells'?'wells':k==='pipe'?'pipelines':'facilities'}…`);
+      const u=AER+'/export?'+new URLSearchParams({bbox:[a.b[1],a.b[0],a.b[3],a.b[2]].join(','),bboxSR:4326,imageSR:3857,size:sx+','+sy,format:'png32',transparent:true,layers:'show:'+ly,f:'image'});
+      try{const r=await fetch(u,{mode:'no-cors'});await c.put(u,r);a.img[k]={u};a.tiles.push(u)}catch(e){miss.push(k==='wells'?'wells':k==='pipe'?'pipelines':'facilities')}}
+    step(`Saving ${name}: hospitals and weather…`);try{await medData()}catch(e){miss.push('the hospital list')}
+    try{await wxGet((a.b[0]+a.b[2])/2,(a.b[1]+a.b[3])/2)}catch(e){miss.push('the weather forecast')}
+    await ost('readwrite',s=>s.put(a));const i=OFF.list.findIndex(x=>x.id===a.id);if(i>=0)OFF.list[i]=a;else OFF.list.unshift(a);
+    let mb='';try{const e=await navigator.storage.estimate();mb=` The app now uses about ${Math.round(e.usage/1048576)} MB on this phone.`}catch(e){}
+    OFF.msg=`Saved ${name} for offline use: base map to zoom ${maxZ}, land layers, wells and pipelines, hospitals and the forecast.`+(miss.length?` Not saved: ${[...new Set(miss)].join(', ')}.`:'')+mb;
+    offSync(true)}catch(e){OFF.msg='Could not save '+name+': '+e.message+'.'}
+  OFF.busy=false;showFiles()}
+async function offDelete(id){const a=OFF.list.find(x=>x.id===id);if(!a||!confirm('Delete the saved offline maps for '+a.name+'?'))return;
+  const keep=new Set(OFF.list.filter(x=>x.id!==id).flatMap(x=>x.tiles||[]));
+  try{const c=await caches.open(OFFC);await pool((a.tiles||[]).filter(u=>!keep.has(u)),6,u=>c.delete(u))}catch(e){}
+  await ost('readwrite',s=>s.delete(id)).catch(()=>{});OFF.list=OFF.list.filter(x=>x.id!==id);OFF.msg='Deleted the offline maps for '+a.name+'.';offSync(true);showFiles()}
+function offView(id){const a=OFF.list.find(x=>x.id===id);if(!a)return;$('kj').classList.remove('on');map.fitBounds([[a.b[0],a.b[1]],[a.b[2],a.b[3]]])}
+function offSaveView(){const b=map.getBounds();const n=(prompt('Name for this saved area','Area saved '+new Date().toLocaleDateString('en-CA'))||'').trim().slice(0,80);if(n)offSave(b,n)}
+function offSaveJob(id){const r=KF.list.find(x=>x.id===id),l=KF.lay[id];if(!r||!l)return;const b=l.getBounds().pad(0);const c=b.getCenter(),dy=2/111,dx=2/(111*Math.cos(c.lat*rad));
+  offSave(L.latLngBounds([b.getSouth()-dy,b.getWest()-dx],[b.getNorth()+dy,b.getEast()+dx]),r.name,'oj'+id)}
+function offHtml(){const on=offMode();
+  return `<div class="sec">Offline maps</div><p class="src">${!navigator.onLine?'<b>No signal right now.</b> Saved areas are showing on the Canada map. ':''}Save an area while you have a signal, and the map, land layers, land report, hospitals and the last forecast for it work with no signal. Use Save offline on a job, or save the area on screen.</p>`+
+   (OFF.msg?`<p class="kmsg">${esc(OFF.msg)}</p>`:'')+
+   `<div class="acts"><button type="button" id="osv"${OFF.busy?' disabled':''}>Save the area on screen</button></div>`+
+   `<label class="ochk"><input type="checkbox" id="ouse"${localStorage.getItem(UKEY)==='1'?' checked':''}> Use saved maps even when there is a weak signal</label>`+
+   (OFF.list.length?'<ul class="kj">'+OFF.list.map(a=>`<li><b>${esc(a.name)}</b><span class="src">Saved ${esc(a.at)} · map to zoom ${a.maxZ||15}${on&&inB(a,map.getCenter().lat,map.getCenter().lng)?' · in view':''}</span><span class="kb"><button type="button" data-o="v" data-id="${a.id}">Show</button><button type="button" data-o="u" data-id="${a.id}"${OFF.busy?' disabled':''}>Update</button><button type="button" data-o="d" data-id="${a.id}">Delete</button></span></li>`).join('')+'</ul>':'<p class="src">No areas saved yet.</p>')}
+function offBind(el){const b=$('osv');if(b)b.onclick=offSaveView;const u=$('ouse');if(u)u.onchange=()=>{localStorage.setItem(UKEY,u.checked?'1':'0');offSync();showFiles()};
+  el.querySelectorAll('button[data-o]').forEach(x=>x.onclick=()=>{const id=x.dataset.id,o=x.dataset.o,a=OFF.list.find(y=>y.id===id);if(o==='v')offView(id);if(o==='d')offDelete(id);if(o==='u'&&a)offSave(L.latLngBounds([a.b[0],a.b[1]],[a.b[2],a.b[3]]),a.name,a.id)})}
+ost('readonly',s=>s.getAll()).then(a=>{OFF.list=(a||[]).sort((x,y)=>y.id.localeCompare(x.id));offSync(true);showFiles()}).catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// ---- Weather at the pin: Open-Meteo, Canadian GEM model from Environment and Climate Change Canada ----
+const WXKEY='qs.wx';
+const WXC={0:'clear',1:'mostly clear',2:'partly cloudy',3:'cloudy',45:'fog',48:'freezing fog',51:'light drizzle',53:'drizzle',55:'heavy drizzle',56:'freezing drizzle',57:'freezing drizzle',61:'light rain',63:'rain',65:'heavy rain',66:'freezing rain',67:'freezing rain',71:'light snow',73:'snow',75:'heavy snow',77:'snow grains',80:'rain showers',81:'rain showers',82:'heavy showers',85:'snow showers',86:'heavy snow showers',95:'thunderstorm',96:'thunderstorm with hail',99:'thunderstorm with hail'};
+const wxStore=()=>{try{return JSON.parse(localStorage.getItem(WXKEY)||'[]')}catch(e){return[]}};
+async function wxGet(lat,lng){const u='https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:lat.toFixed(3),longitude:lng.toFixed(3),models:'gem_seamless',timezone:'America/Edmonton',wind_speed_unit:'kmh',forecast_days:6,
+    current:'temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code',
+    hourly:'temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code',
+    daily:'temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,precipitation_sum,weather_code'});
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.reason||'no forecast');
+    j._at=Date.now();j._lat=lat;j._lng=lng;const s=wxStore().filter(x=>hav(x._lat,x._lng,lat,lng)>2).slice(0,11);s.unshift(j);try{localStorage.setItem(WXKEY,JSON.stringify(s))}catch(e){}return j}finally{clearTimeout(t)}}
+const wdir=d=>CMP[Math.round(((d%360)+360)%360/45)%8];
+function wxHtml(j,lat,lng){const c=j.current,H=j.hourly,D=j.daily,now=Date.now();
+  const age=Math.round((now-j._at)/60000),far=hav(j._lat,j._lng,lat,lng);
+  let h='';
+  if(c&&age<90)h+=`<p><b>${Math.round(c.temperature_2m)}°C</b>, ${esc(WXC[c.weather_code]||'')}. Feels like ${Math.round(c.apparent_temperature)}°C.<br>Wind ${Math.round(c.wind_speed_10m)} km/h from the ${wdir(c.wind_direction_10m)}, gusts to ${Math.round(c.wind_gusts_10m)} km/h.</p>`;
+  const rows=[];if(H)for(let i=0;i<H.time.length&&rows.length<8;i++){const t=Date.parse(H.time[i]+':00Z')-(j.utc_offset_seconds||0)*1000;if(t<now-36e5||(+H.time[i].slice(11,13))%3)continue;
+    rows.push(`<tr><td>${new Date(H.time[i]+':00Z').toLocaleString('en-CA',{timeZone:'UTC',weekday:'short',hour:'numeric'})}</td><td>${Math.round(H.temperature_2m[i])}°</td><td>${Math.round(H.wind_speed_10m[i])} ${wdir(H.wind_direction_10m[i])}</td><td>${Math.round(H.wind_gusts_10m[i])}</td><td>${H.precipitation_probability&&H.precipitation_probability[i]!=null?H.precipitation_probability[i]+'%':''}</td></tr>`)}
+  if(rows.length)h+=`<table class="wx"><tr><th>Next 24 h</th><th>Temp</th><th>Wind km/h</th><th>Gust</th><th>Precip</th></tr>${rows.join('')}</table>`;
+  if(D)h+=`<table class="wx"><tr><th>Day</th><th>High / low</th><th>Wind / gust</th><th>Precip</th></tr>${D.time.map((d,i)=>`<tr><td>${new Date(d+'T12:00Z').toLocaleDateString('en-CA',{timeZone:'UTC',weekday:'short',day:'numeric'})}</td><td>${Math.round(D.temperature_2m_max[i])}° / ${Math.round(D.temperature_2m_min[i])}°</td><td>${Math.round(D.wind_speed_10m_max[i])} / ${Math.round(D.wind_gusts_10m_max[i])}</td><td>${(D.precipitation_sum[i]||0).toFixed(1)} mm ${esc(WXC[D.weather_code[i]]||'')}</td></tr>`).join('')}</table>`;
+  h+=`<span class="src">${age>=90?`<b>Saved forecast from ${new Date(j._at).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</b>${far>1?`, for a spot ${far.toFixed(0)} km away`:''}. `:''}Model forecast from Open-Meteo using Environment and Climate Change Canada's GEM model, not an official forecast. Check Environment Canada for warnings before lifts, blasting or ice work.</span>`;
+  return h}
+function fillWx(lat,lng){const el=$('wx');if(!el)return;const same=()=>last&&last.lat===lat&&last.lng===lng;
+  const saved=()=>{const s=wxStore().map(x=>({x,d:hav(x._lat,x._lng,lat,lng)})).filter(o=>o.d<=30).sort((a,b)=>a.d-b.d)[0];return s&&s.x};
+  if(offMode()){const s=saved();el.innerHTML=s?wxHtml(s,lat,lng):'<span class="src">No signal. Weather needs a connection, or an area saved for offline use while you had one.</span>';return}
+  wxGet(lat,lng).then(j=>{if(same()){el.innerHTML=wxHtml(j,lat,lng);last.wx=j}}).catch(e=>{if(!same())return;const s=saved();el.innerHTML=s?wxHtml(s,lat,lng):'<span class="err">The forecast did not load ('+esc(e.message||'no answer')+'). Try again in a minute.</span>'})}
 
 showSaved();
 {const m=new URLSearchParams(location.search).get('at');const v=m&&m.split(',').map(Number);
