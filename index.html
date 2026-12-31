@@ -754,8 +754,8 @@ function kmlLayer(txt,fname,rec){const files=rec&&rec.files,dir=(rec&&rec.dir)||
   return{g,count,skipped,extra,photos}}
 const kLabel=r=>`KMZ: ${esc(r.name)} <span class="kc">(${r.count})</span>`;
 function kAttach(r,show){let k;try{k=kmlLayer(r.kml,r.name,r)}catch(e){return null}
-  r.count=k.count;r.photos=k.photos;KF.lay[r.id]=k.g;layersCtl.addOverlay(k.g,kLabel(r));if(show)k.g.addTo(map);return k}
-map.on('overlayadd overlayremove',e=>{const id=Object.keys(KF.lay).find(i=>KF.lay[i]===e.layer);if(!id)return;const r=KF.list.find(x=>x.id===id);if(r){r.on=e.type==='overlayadd';kPut(r);showFiles()}});
+  r.count=k.count;r.photos=k.photos;KF.lay[r.id]=k.g;if(show)k.g.addTo(map);return k}
+map.on('layeradd layerremove',e=>{const id=Object.keys(KF.lay).find(i=>KF.lay[i]===e.layer);if(!id)return;const r=KF.list.find(x=>x.id===id);if(r){if(r._del)return;r.on=e.type==='layeradd';kPut(r);showFiles()}});
 function kView(src,name){$('kvi').src=src;$('kvs').href=src;$('kvs').setAttribute('download',name||'photo.jpg');$('kview').classList.add('on')}
 $('kvx').onclick=()=>{$('kview').classList.remove('on');$('kvi').removeAttribute('src')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('kview').classList.contains('on'))$('kvx').click()});
@@ -768,26 +768,26 @@ async function kImport(file){if(!file)return;kMsg='Opening '+file.name+'…';sho
     if(!/<kml[\s>]/i.test(txt.slice(0,5000))&&!/<Placemark/i.test(txt))throw new Error('this is not a KMZ or KML file');
     const r={id:'f'+Date.now(),name:file.name.replace(/\.(kmz|kml)$/i,''),kml:txt,on:true,at:new Date().toLocaleDateString('en-CA')};if(files){r.files=files;r.dir=dir}
     const k=kmlLayer(txt,r.name,r);if(!k.count)throw new Error('no points, lines or shapes found in it'+(k.extra?' (it only has image overlays or web links, which the app does not show)':''));
-    r.count=k.count;r.photos=k.photos;KF.lay[r.id]=k.g;layersCtl.addOverlay(k.g,kLabel(r));k.g.addTo(map);KF.list.unshift(r);
+    r.count=k.count;r.photos=k.photos;KF.list.unshift(r);KF.lay[r.id]=k.g;k.g.addTo(map);
     kMsg=`Added ${r.name}: ${k.count} item${k.count===1?'':'s'} on the map`+(k.photos?`, ${k.photos} photo${k.photos===1?'':'s'}. Tap a point to see its photo.`:'.')+(k.extra?' Image overlays and web links in the file are not shown.':'')+(k.skipped?` ${k.skipped} item${k.skipped===1?' had':'s had'} no usable location.`:'');
     try{await kPut(kRow(r))}catch(e){}if(!KF.db)kMsg+=' This browser would not store it, so it will be gone when you close the app.';
     showFiles();kSelect(r.id);kToast(kMsg);return;
   }catch(e){kMsg='Could not open '+file.name+': '+e.message+'.'}
   showFiles()}
-function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Delete the job '+r.name+' from this phone? You can import the file again later.'))return;const l=KF.lay[id];if(l){map.removeLayer(l);layersCtl.removeLayer(l);delete KF.lay[id]}
+function kRemove(id){const r=KF.list.find(x=>x.id===id);if(!r||!confirm('Delete the job '+r.name+' from this phone? You can import the file again later.'))return;r._del=true;const l=KF.lay[id];if(l){map.removeLayer(l);delete KF.lay[id]}
   kFree(r);KF.list=KF.list.filter(x=>x.id!==id);kDel(id);kMsg='Deleted '+r.name+'.';showFiles()}
-function kRename(id){const r=KF.list.find(x=>x.id===id);if(!r)return;const n=(prompt('New name for this job',r.name)||'').trim().slice(0,80);if(!n||n===r.name)return;r.name=n;const l=KF.lay[id];if(l){layersCtl.removeLayer(l);layersCtl.addOverlay(l,kLabel(r))}kPut(r);kMsg='Renamed to '+n+'.';showFiles()}
+function kRename(id){const r=KF.list.find(x=>x.id===id);if(!r)return;const n=(prompt('New name for this job',r.name)||'').trim().slice(0,80);if(!n||n===r.name)return;r.name=n;const l=KF.lay[id];kPut(r);kMsg='Renamed to '+n+'.';showFiles()}
 function kZoom(id){const l=KF.lay[id];if(!l)return;if(!map.hasLayer(l))l.addTo(map);map.fitBounds(l.getBounds(),{padding:[30,30],maxZoom:15})}
 const kPick=()=>$('kfile').click();
 function showFiles(){const el=$('kjin');if(!el)return;
   const row=r=>`<li class="${r.on?'on':''}"><button type="button" class="pick" data-a="s" data-id="${r.id}"><b>${esc(r.name)}${r.on?'<span class="onb">On the map</span>':''}</b><span class="src">${r.count} point${r.count===1?'':'s'}${r.photos?` · ${r.photos} photo${r.photos===1?'':'s'}`:''} · added ${esc(r.at)}</span></button>`+
-    `<span class="kb">${r.on?`<button type="button" data-a="t" data-id="${r.id}">Take off the map</button>`:''}<button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`;
+    `<span class="kb">${r.on?`<button type="button" data-a="t" data-id="${r.id}">Take off the map</button>`:`<button type="button" data-a="a" data-id="${r.id}">Add to the map</button>`}<button type="button" data-a="n" data-id="${r.id}">Rename</button><button type="button" data-a="r" data-id="${r.id}">Delete</button></span></li>`;
   el.innerHTML=(kMsg?`<p class="kmsg">${esc(kMsg)}</p>`:'')+
    '<div class="acts"><button type="button" class="pri" id="kimp">Import KMZ or KML</button></div>'+
-   (KF.list.length?'<p class="src">Tap a job to show its points on the map. Photo sets you send from the Camera with Open on the map are kept here too.</p><ul class="kj">'+KF.list.map(row).join('')+'</ul>'
+   (KF.list.length?'<p class="src">Tap a job to show just that job on the map. Use Add to the map to show more than one at a time. Photo sets you send from the Camera with Open on the map are kept here too.</p><ul class="kj">'+KF.list.map(row).join('')+'</ul>'
      :'<p class="src">No KMZ jobs yet. Import a KMZ or KML file, or take photos with the Camera and tap Open on the map. Jobs are kept on this phone, not uploaded anywhere.</p>');
   $('kimp').onclick=kPick;
-  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='s')kSelect(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l&&map.hasLayer(l))map.removeLayer(l)}})}
+  el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.id,a=b.dataset.a;if(a==='s')kSelect(id);if(a==='r')kRemove(id);if(a==='n')kRename(id);if(a==='t'){const l=KF.lay[id];if(l&&map.hasLayer(l))map.removeLayer(l)}if(a==='a'){const l=KF.lay[id];if(l&&!map.hasLayer(l))l.addTo(map)}})}
 $('kfile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';kImport(f)};
 $('kjb').onclick=()=>{kMsg='';showFiles();$('kj').classList.add('on');$('kjx').focus()};
 $('kjx').onclick=()=>{$('kj').classList.remove('on');$('kjb').focus()};
