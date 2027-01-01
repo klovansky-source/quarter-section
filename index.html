@@ -14,7 +14,8 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:4px solid var(--ink)}
-h1{font-size:22px;line-height:1.05;margin:0;font-stretch:112%;font-weight:800;flex:1;min-width:0}
+h1{font-size:22px;line-height:1.05;margin:0 auto 0 0;font-stretch:112%;font-weight:800;flex:0 0 auto;white-space:nowrap}
+header>a,header>button{flex:0 0 auto;white-space:nowrap}
 h1 span{color:var(--red)}
 .tag{font-size:12px;border:1px solid var(--ink);padding:1px 6px;border-radius:3px;white-space:nowrap}
 main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0}
@@ -72,7 +73,8 @@ ul{margin:4px 0 0;padding-left:18px}
 .kj .pick{display:block;width:100%;text-align:left;min-height:56px;padding:8px 12px;border-width:2px}.kj .pick b{display:block;font-size:17px}.kj .pick .src{margin:0}
 .kj li.on .pick{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}.kj .onb{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:#fff;background:var(--red);border-radius:3px;padding:0 6px;vertical-align:2px}
 .kj .kb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.kj .kb button{min-height:38px;font-size:14px}
-@media(max-width:400px){header{gap:6px;padding:10px 8px}h1{font-size:18px}#emb{padding:0 9px;font-size:15px}#camb,#kjb{padding:0 8px;font-size:14px}}
+@media(max-width:480px){header{gap:6px;padding:10px 8px}h1{font-size:18px}#emb{padding:0 9px;font-size:15px}#camb,#kjb{padding:0 8px;font-size:14px}}
+@media(max-width:350px){header{gap:4px;padding:8px 6px}h1{font-size:16px}#emb{padding:0 7px;font-size:13px}#camb,#kjb{padding:0 6px;font-size:13px}}
 .kph{display:block;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:contain;margin:4px 0;border-radius:4px;cursor:zoom-in;background:#eee;min-height:60px}
 .kdir{background:none;border:0}
 #kview{position:fixed;inset:0;z-index:3500;background:#000;display:none;flex-direction:column}
