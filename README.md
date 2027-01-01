@@ -23,3 +23,8 @@ The report shows the forecast at the pin from Open-Meteo (Environment and Climat
 `camera.html` is a GPS field camera. Each photo gets the bearing (true or magnetic), coordinates, GPS accuracy, elevation (HAE), your logo, a label, the job number and the time burned on, plus GPS EXIF tags. Photos stay on the phone (IndexedDB). Selected photos can be opened on the Quarter Section map, saved as a KMZ (photos inside, view direction as a turned arrow and LookAt), or saved as JPGs.
 
 `wmm.js` works out magnetic declination with the World Magnetic Model 2025 (adapted from magvar, MIT). `sw.js` keeps the app's pages on the phone so the camera opens with no signal.
+
+
+## Registered addresses
+
+The land report, the emergency screen, texted and shared directions and the printed plan show the nearest registered rural address within 800 m of the pin, and typing a blue sign address in the search box goes straight to the registered point when there is one. Addresses come from the Alberta Municipal Data Sharing Partnership full dataset, cut into small tiles under `data/addr` by `tools/build_addr.py`, and are saved with offline areas. Contains information licensed under the Open Government Licence – Alberta Municipal Data Sharing Partnership (AMDSP).
