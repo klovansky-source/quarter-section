@@ -1,21 +1,23 @@
 """Builds data/addr tiles from AMDSP address shapefile .dbf files (lat/long fields).
-Usage: python3 -I tools/build_addr.py OUTDIR file1.dbf [file2.dbf ...]
+Usage: python3 -I tools/build_addr.py OUTDIR file1.dbf [file2.dbf ...]   (use - to read one .dbf from stdin, e.g. 7z e -so parts.7z.001 | ...)
 Leaves out records marked a_security != 0 and the phone field."""
 import struct,sys,json,os,collections
 out=sys.argv[1];os.makedirs(out,exist_ok=True)
 cells=collections.defaultdict(list);seen=set();n_in=n_out=0;dates={}
 for path in sys.argv[2:]:
-  f=open(path,'rb');h=f.read(32);n,hl,rl=struct.unpack('<IHH',h[4:12]);fl=[]
-  while True:
-    d=f.read(32)
+  f=sys.stdin.buffer if path=='-' else open(path,'rb')
+  h=f.read(32);n,hl,rl=struct.unpack('<IHH',h[4:12]);hd=h+f.read(hl-32);fl=[]
+  for j in range(32,hl-1,32):
+    d=hd[j:j+32]
     if d[0]==0x0D:break
     fl.append((d[:11].split(b'\0')[0].decode(),d[16]))
   off={};o=1
   for nm,L in fl:off[nm]=(o,L);o+=L
   g=lambda r,k:r[off[k][0]:off[k][0]+off[k][1]].decode('utf-8','replace').strip()
-  f.seek(hl)
   for i in range(n):
-    r=f.read(rl);n_in+=1
+    r=f.read(rl)
+    if len(r)<rl:break
+    n_in+=1
     if r[:1]==b'*':continue
     try:
       if int(g(r,'a_security') or 0)!=0:continue
